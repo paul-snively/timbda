@@ -560,6 +560,96 @@ Example cand_bag_beta_candidate :
     [Block [(TAny, Some (VInt 7))] (Ret (VInt 3)); Ret (VInt 1)].
 Proof. reflexivity. Qed.
 
+(* ---------- E. Binder-walker cutoff pins (issue #3 fix, 2026-12-16; probe
+   docs/probes/p533/).  The convention is documented in three places that now
+   agree in CODE (Syntax.v's header rule; Semantics.v's closure-conversion
+   header; Checks.v's `allSlotsV`): a block walked at entry cutoff d0 has slot
+   i at cutoff d0+i - the walker counter IS the absolute cutoff.  The M0-era
+   `liftE`/`shrinkE` (Syntax.v), `closeE` (Semantics.v) and `subE`
+   (Rewriting.v - the fourth site, found by auditing every seeded walker, not
+   from the issue report) callbacks added the outer `d` again, computing
+   2*d+i.  p533 measured the consequence end-to-end: a CLOSED program whose
+   denotation was a DANGLING variable.  These Examples are the counterparty
+   pins the fix must satisfy; the `closeE` and `liftE` ones were recorded
+   measured-FAILING in docs/probes/p533/p533_expected.v (whose `closeV` pin
+   needed a correction at fix time - see the dated amendment in that file).
+   The d=0 control is why the landed corpus never exposed the defect: at d=0
+   the residue is CORRECTLY open.
+
+   Notation trap this family discovered (measured 2026-12-16): with
+   `Local Open Scope ctree_scope` active, the ctrees `Eq` import transitively
+   exports RelationAlgebra's KAT bracket `Notation "[ p ]" := (inj p)`
+   (kat.v:26; the `car (tst ?n)` of the parse error is its carrier binding,
+   lattice.v:43).  A bare `[ ... ]` at a transparent-Definition argument
+   (`closeE`, `closeV`) then does NOT resolve as a list: notation
+   interpretation never unfolds `env` to see `list Val`.  Constructor
+   positions (`TupE`, `Block`) are transparently typed and resolve
+   correctly - which is why no landed pin was affected.  The env literals
+   below are scope-pinned `%list`. *)
+
+Definition captured_slot : Expr :=
+  Block [(TAny, Some (VVar 1))] (Ret (VVar 0)).
+
+Example walker_closeE_slot_at_absolute_cutoff :
+  closeE 1 [VInt 7]%list captured_slot
+  = Block [(TAny, Some (VInt 7))] (Ret (VVar 0)).
+Proof. reflexivity. Qed.
+
+Example walker_closeE_d0_residue_correct :
+  closeE 0 [VInt 7]%list captured_slot = captured_slot.
+Proof. reflexivity. Qed.
+
+Example walker_liftE_slot_at_absolute_cutoff :
+  liftE 1 1 captured_slot
+  = Block [(TAny, Some (VVar 2))] (Ret (VVar 0)).
+Proof. reflexivity. Qed.
+
+Example walker_shrinkE_slot_at_absolute_cutoff :
+  shrinkE 1 (Block [(TAny, Some (VVar 2))] (Ret (VVar 0)))
+  = Block [(TAny, Some (VVar 1))] (Ret (VVar 0)).
+Proof. reflexivity. Qed.
+
+Example walker_subE_slot_at_absolute_cutoff :
+  subE 1 1 captured_slot = Block [(TAny, Some (VVar 0))] (Ret (VVar 0)).
+Proof. reflexivity. Qed.
+
+(* The single-binder capture shape: a slot initializer referring one layer
+   ABOVE the block's own lambda closes through rho.  (The p533_expected.v
+   draft pinned this two-lambdas deep instead - there the slot reference is a
+   legitimate LOCAL binder and staying open is correct; the amendment in that
+   file records the correction.) *)
+Example closeV_capture_one_binder_up :
+  closeV 0 [VInt 7]%list
+    (VLam TAny (Block [(TAny, Some (VVar 1))] (Ret (VVar 0))))
+  = VLam TAny (Block [(TAny, Some (VInt 7))] (Ret (VVar 0))).
+Proof. reflexivity. Qed.
+
+(* End-to-end (p533's `capture_program`): two applications, the block slot
+   capturing the OUTER argument.  At the pre-fix pin the closed program
+   evaluated to a dangling `VVar 1` (docs/probes/p533/p533.v) and its PAdd
+   wrapper to `SStuck` (docs/probes/p533/p533_denE.v).  Measured now: the
+   value 7, and 7 + 8. *)
+Definition capture_program : Expr :=
+  App (App (Ret (VLam TAny (Ret (VLam TAny captured_slot)))) (Ret (VInt 7)))
+      (Ret (VInt 8)).
+
+Definition capture_add : Expr :=
+  App (Ret (VPrim PAdd)) (TupE [capture_program; Ret (VInt 8)]).
+
+Example denE_capture_program_closed :
+  match observe (denE nil capture_program 12%nat) with
+  | @RetF _ _ _ _ r => r
+  | _ => SFail
+  end = SOk (VInt 7).
+Proof. reflexivity. Qed.
+
+Example denE_capture_add_evaluates :
+  match observe (denE nil capture_add 12%nat) with
+  | @RetF _ _ _ _ r => r
+  | _ => SFail
+  end = SOk (VInt 15).
+Proof. reflexivity. Qed.
+
 (* ---------- axiom audit (build-time evidence) ---------- *)
 
 Print Assumptions RewSound_Seq.

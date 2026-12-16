@@ -93,7 +93,12 @@ with closeE (d : nat) (rho : env) (e : Expr) : Expr :=
   | Fail => Fail
   | Iter ic b r => Iter ic (closeE d rho b) (closeE d rho r)
   | Block slots body =>
-      Block (walkSlotsV (fun v j => closeV (d + j) rho v) d slots)
+      (* 2026-12-16 fix (issue #3, docs/probes/p533/): the walker counter IS the
+         absolute cutoff, so the callback must not add `d` again - slot i at
+         cutoff d+i, the header rule, and what Checks.v's `allSlotsV` already
+         does.  The M0-era callback computed 2*d+i; measured consequence: a
+         closed program could evaluate to a dangling VVar. *)
+      Block (walkSlotsV (fun v cutoff => closeV cutoff rho v) d slots)
             (closeE (d + length slots) rho body)
   end.
 

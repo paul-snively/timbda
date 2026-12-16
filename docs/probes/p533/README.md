@@ -7,6 +7,8 @@ third-party probe alone — every claim below was re-derived from the repo's
 own source text and measured first-hand before anything was recorded.
 **All four claims are CONFIRMED as measured facts.**  None of them is yet
 fixed; the fixes are ruling/implementation work (see What this feeds).
+[Status amended 2026-12-16: #2 and #3 are FIXED in the Coq-side landing -
+see "Fix status amendment" at the end; #4/#5 remain open at that writing.]
 
 Invocations:
 
@@ -157,3 +159,38 @@ the record.  #2 and #3 sit inside machinery that decisions 17/18 already
 named (the multi-site trap, the hint/hint-queue drawer); #4/#5 land on the
 canonicalizer corner whose executable-coverage gap is already admitted in
 the lit file.
+
+## Fix status amendment (2026-12-16, Coq-side landing)
+
+Issues #2 and #3 are FIXED in this increment (kernel code, full gate chain);
+#4 and #5 stay open at this writing - the dialect-side increment amends this
+record again when it lands.  What landed:
+
+* **#2** - the site scan carries three states (`NoSite | At | Many`,
+  `Compile.v`): `Many` is absorbing, and exactness is a lemma, not a
+  comment (`count_sites`, `scan_exact`, `scan_many_of_multi_site`,
+  `c_multi_site_peek_traps`).  The revival shape is pinned green in
+  `Compile.v` sec. 8: `c_scan_three_sites_many`,
+  `c_choice_three_sites_peek_traps`, `c_choice_three_sites_refused`
+  (`compile p3 50 = CTrap` - the verdict decision 17's contract demanded).
+  The depth-safety note the old carrier leaned on ("shallower walks only
+  return None earlier") is replaced by the exactness lemma: a truncated
+  walk now answers `Many` - refusal, not a granted site.
+* **#3** - all four seeded-walker callbacks use the walker's absolute
+  cutoff: `liftE`/`shrinkE` (Syntax.v), `closeE` (Semantics.v), and `subE`
+  (Rewriting.v - the fourth site, found by auditing every seeded walker;
+  not in the report).  The counterparty pins went green in the gate corpus,
+  `coq/tests/KernelTest.v` family E: closeE and liftE at `d=1`, the `d=0`
+  CORRECTLY-open control, `shrinkE`/`subE` reindexing at `d=1`, the
+  corrected one-binder `closeV` capture, and the end-to-end denotations -
+  `capture_program` evaluates to `SOk (VInt 7)` (was the dangling
+  `VVar 1`), and its `PAdd` wrapper to `SOk (VInt 15)` (was `SStuck`).
+* **One correction owned by us**: the `p533x_closeV` counterparty pin as
+  drafted pinned a two-lambda composition where the open residue is CORRECT
+  behavior (the slot reference names a retained local binder; the draft
+  never distinguished that from the defect).  Dated amendment in
+  `p533_expected.v`; the corrected one-binder claim is the family E pin.
+  The measured defect claims themselves stand unchanged.
+* `p533.v` (the bug-state kernel pins) is deliberately STALE from here on:
+  it snapshots `a6532be0`, and that is its job.  The post-fix values are
+  family E, not an edit of this record.

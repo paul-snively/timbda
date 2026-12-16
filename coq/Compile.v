@@ -61,7 +61,10 @@
    `CRes`/`ctreeF` carry `@`; class-supplied binders are parenthesized;
    `MonadIter`'s field order is {R I}; morphisms are spelled with named
    binders; `ctree_scope` stays CLOSED so `~>` is unambiguous. *)
-From Stdlib Require Import ZArith List.
+From Stdlib Require Import ZArith List Lia.
+(* `Lia` joins the imports for the 2026-12-16 site-scan exactness proofs
+   (issue #2); same import shape Checks.v/ChecksEval.v already use, with the
+   same caveat recorded there: no direct `Stdlib.Bool` import beside it. *)
 Require Import compcert.lib.Coqlib compcert.lib.Integers compcert.lib.Maps
   compcert.common.Values compcert.common.AST compcert.common.Memory
   compcert.common.Events compcert.common.Globalenvs
@@ -265,11 +268,28 @@ Definition arm_verdict_of (e : Expr) (fuel : nat) : arm_verdict :=
   end.
 
 
-Definition pick_site (a b : option (Expr * Expr)) : option (Expr * Expr) :=
+(* The site scan's verdict.  THREE states, deliberately (2026-12-16, issue #2;
+   probe docs/probes/p533/).  The M0-era carrier was `option`, which encoded
+   "zero sites" and "two-or-more sites" with the SAME value `None`; `pick_site`
+   then treated a collapsed `Many` as "zero" and let a third site re-open the
+   certificate - a three-site program compiled with one left hint answering
+   every BrF, i.e. exactly the silent left-priority run p530 (4) exists to
+   prevent (measured: `peek_result = Forced true`, `compile = CDone SStuck`
+   where the contract says `CTrap`).  `Many` is now a value of its own and is
+   absorbing, so a Many never reopens. *)
+Inductive site : Type :=
+| NoSite                      (* fully walked: zero `Choice` sites *)
+| At  : Expr -> Expr -> site  (* exactly one site: its two arms *)
+| Many                        (* two or more sites, OR a truncated walk: refuse *)
+.
+
+Definition pick_site (a b : site) : site :=
   match a, b with
-  | Some x, None => Some x
-  | None, Some y => Some y
-  | _, _ => None                  (* two sites anywhere: refuse *)
+  | At x1 x2, NoSite   => At x1 x2
+  | NoSite, At y1 y2   => At y1 y2
+  | NoSite, NoSite     => NoSite
+  | At _ _, At _ _     => Many      (* two sites anywhere: refuse *)
+  | _, _               => Many      (* Many absorbs: a Many never reopens *)
   end.
 
 (* Site walker: mutual on a shared DEPTH index (the one cross-shape recursion
@@ -277,41 +297,215 @@ Definition pick_site (a b : option (Expr * Expr)) : option (Expr * Expr) :=
    block and constructor-rebuilt recursive arguments; only pattern variables,
    measured).  Run at `e_fuel p` (Checks.v:616): every child's `e_fuel` is
    strictly below its parent's, so the walk at that depth sees every
-   constructor - EXACT.  Shallower walks only ever return `None` earlier,
-   i.e. they REFUSE certification, never grant a wrong one.
-   `Some` exactly when the program carries EXACTLY ONE `Choice` site; zero
-   or two+ sites both give None (p530 (4): a single hint would answer every
-   BrF, giving the silent left-priority run the probe measured). *)
-Fixpoint scan_sites (d : nat) (p : Expr) : option (Expr * Expr) :=
+   constructor - EXACT, now a lemma rather than a comment (`scan_exact`
+   below).  A walk that runs OUT of depth returns `Many`: truncation refuses,
+   it never grants a site (the two-state carrier could not tell truncation
+   from "clean", which is what the fix had to separate).
+   `At` exactly when the program carries EXACTLY ONE `Choice` site; zero or
+   two+ sites both refuse (p530 (4): a single hint would answer every BrF,
+   giving the silent left-priority run the probe measured). *)
+Fixpoint scan_sites (d : nat) (p : Expr) : site :=
   match d with
-  | Datatypes.O => None
+  | Datatypes.O => Many
   | Datatypes.S k =>
       match p with
-      | Ret _ | Glob _ | Fail => None
+      | Ret _ | Glob _ | Fail => NoSite
       | App e1 e2 | Seq e1 e2 | Unify e1 e2 =>
           pick_site (scan_sites k e1) (scan_sites k e2)
       | TupE es => scan_sites_list k es
       | Choice e1 e2 =>
           match scan_sites k e1, scan_sites k e2 with
-          | None, None => Some (e1, e2)   (* the unique site *)
-          | _, _       => None            (* nested sites: refuse *)
+          | NoSite, NoSite => At e1 e2   (* the unique site *)
+          | _, _           => Many       (* nested sites: refuse *)
           end
       | Block _ b => scan_sites k b
       | Iter _ b e => pick_site (scan_sites k b) (scan_sites k e)
       end
   end
-with scan_sites_list (d : nat) (es : list Expr) : option (Expr * Expr) :=
+with scan_sites_list (d : nat) (es : list Expr) : site :=
   match d with
-  | Datatypes.O => None
+  | Datatypes.O => Many
   | Datatypes.S k =>
       match es with
-      | nil => None
+      | nil => NoSite
       | e :: rest => pick_site (scan_sites k e) (scan_sites_list k rest)
       end
   end.
 
-Definition one_choice_site (p : Expr) : option (Expr * Expr) :=
-  scan_sites (e_fuel p) p.
+Definition one_choice_site (p : Expr) : site := scan_sites (e_fuel p) p.
+
+(* ---------- the walker's correctness, now a lemma (2026-12-16, issue #2) ----------
+   The comment above USED to claim exactness and lean on it; the two-state carrier
+   is what made the claim unfalsifiable (a `Many` and a truncation and a "clean" all
+   looked alike).  `count_sites` is the independent count of `Choice` nodes, and
+   `scan_exact` says the walker's three verdicts ARE that count.  Slack bookkeeping,
+   measured on the first attempt: the list leg needs `S (sum ...)` (one unit of
+   slack), matching how `e_fuel` charges a `TupE` - with a bare `sum <= d` the
+   statement is FALSE at `scan_sites_list 1 [Ret _]` (the walk truncates at depth 0
+   and answers `Many` for a leaf), which is precisely the shape the lemma must
+   exclude. *)
+(* `count_sites` follows the `e_fuel` spelling (Checks.v:628): an
+   element-only SINGLE Fixpoint whose list cases go through the total `sumE`.
+   (Measured on the first draft: the element<->list mutual block is rejected
+   by Rocq 9.1 again - "Recursive call to count_sites has principal argument
+   equal to e instead of rest" - the exact wall Syntax.v's header records for
+   lift/shrink/occurs; the kernel has exactly one accepted answer for it, and
+   the count follows it.) *)
+Fixpoint count_sites (p : Expr) : nat :=
+  match p with
+  | Ret _ | Glob _ | Fail => 0%nat
+  | App a b | Seq a b | Unify a b | Iter _ a b => (count_sites a + count_sites b)%nat
+  | TupE es => sumE (fun x => count_sites x) es
+  | Choice a b => S ((count_sites a + count_sites b)%nat)
+  | Block _ b => count_sites b
+  end.
+
+Lemma scan_exact_aux : forall d,
+  (forall p, Nat.le (e_fuel p) d ->
+      match scan_sites d p with
+      | NoSite => count_sites p = 0%nat
+      | At _ _ => count_sites p = 1%nat
+      | Many   => Nat.le 2%nat (count_sites p)
+      end)
+  /\
+  (forall es, Nat.le (S (sumE (fun x => e_fuel x) es)) d ->
+      match scan_sites_list d es with
+      | NoSite => sumE (fun x => count_sites x) es = 0%nat
+      | At _ _ => sumE (fun x => count_sites x) es = 1%nat
+      | Many   => Nat.le 2%nat (sumE (fun x => count_sites x) es)
+      end).
+Proof.
+  induction d as [| m IH].
+  - split.
+    + (* Vacuous leg: `e_fuel >= 1` (`e_fuel_pos`, Checks.v:638) makes the
+         hypothesis absurd.  (Measured on the first draft: without the
+         `e_fuel_pos` fact `lia` cannot relate `e_fuel p <= 0` to the
+         `2 <= count_sites p` the truncated walk answers - the absurd
+         hypothesis is what does the work, so it must be named.) *)
+      intro p; intro H.
+      assert (H1 : Nat.le 1%nat (e_fuel p)) by apply e_fuel_pos.
+      cbn [scan_sites] in |- *; lia.
+    + intro es; intro H.
+      cbn [scan_sites_list] in |- *; lia.   (* `S _ <= 0` is absurd *)
+  - destruct IH as [IH1 IH2].
+    split.
+    + (* `destruct` with an explicit pattern names all ten `Expr`
+         constructors in Syntax.v's order (Ret, Glob, App, TupE, Seq, Unify,
+         Choice, Fail, Block, Iter) - the auto-naming drifts across arms and
+         the arms are not interchangeable. *)
+      intro p; intro H.
+      destruct p as [v | g | e1 e2 | es | e1 e2 | e1 e2 | e1 e2 | | slots b | ic e1 e2];
+      cbn [e_fuel count_sites scan_sites] in H |- *.
+      * reflexivity.                                    (* Ret *)
+      * reflexivity.                                    (* Glob *)
+      *                                                 (* App *)
+        assert (E1 : match scan_sites m e1 with
+                     | NoSite => count_sites e1 = 0%nat | At _ _ => count_sites e1 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e1) end)
+          by (apply IH1; lia).
+        assert (E2 : match scan_sites m e2 with
+                     | NoSite => count_sites e2 = 0%nat | At _ _ => count_sites e2 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e2) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m e1); destruct (scan_sites m e2);
+        cbn in E1, E2 |- *; lia.
+      *                                                 (* TupE *)
+        assert (EL : match scan_sites_list m es with
+                     | NoSite => sumE (fun x => count_sites x) es = 0%nat
+                     | At _ _ => sumE (fun x => count_sites x) es = 1%nat
+                     | Many => Nat.le 2%nat (sumE (fun x => count_sites x) es) end)
+          by (apply IH2; lia).
+        destruct (scan_sites_list m es); cbn in EL |- *; lia.
+      *                                                 (* Seq *)
+        assert (E1 : match scan_sites m e1 with
+                     | NoSite => count_sites e1 = 0%nat | At _ _ => count_sites e1 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e1) end)
+          by (apply IH1; lia).
+        assert (E2 : match scan_sites m e2 with
+                     | NoSite => count_sites e2 = 0%nat | At _ _ => count_sites e2 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e2) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m e1); destruct (scan_sites m e2);
+        cbn in E1, E2 |- *; lia.
+      *                                                 (* Unify *)
+        assert (E1 : match scan_sites m e1 with
+                     | NoSite => count_sites e1 = 0%nat | At _ _ => count_sites e1 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e1) end)
+          by (apply IH1; lia).
+        assert (E2 : match scan_sites m e2 with
+                     | NoSite => count_sites e2 = 0%nat | At _ _ => count_sites e2 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e2) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m e1); destruct (scan_sites m e2);
+        cbn in E1, E2 |- *; lia.
+      *                                                 (* Choice *)
+        assert (E1 : match scan_sites m e1 with
+                     | NoSite => count_sites e1 = 0%nat | At _ _ => count_sites e1 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e1) end)
+          by (apply IH1; lia).
+        assert (E2 : match scan_sites m e2 with
+                     | NoSite => count_sites e2 = 0%nat | At _ _ => count_sites e2 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e2) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m e1); destruct (scan_sites m e2);
+        cbn in E1, E2 |- *; lia.
+      * reflexivity.                                    (* Fail *)
+      *                                                 (* Block *)
+        assert (Eb : match scan_sites m b with
+                     | NoSite => count_sites b = 0%nat | At _ _ => count_sites b = 1%nat
+                     | Many => Nat.le 2%nat (count_sites b) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m b); cbn in Eb |- *; lia.
+      *                                                 (* Iter *)
+        assert (E1 : match scan_sites m e1 with
+                     | NoSite => count_sites e1 = 0%nat | At _ _ => count_sites e1 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e1) end)
+          by (apply IH1; lia).
+        assert (E2 : match scan_sites m e2 with
+                     | NoSite => count_sites e2 = 0%nat | At _ _ => count_sites e2 = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e2) end)
+          by (apply IH1; lia).
+        destruct (scan_sites m e1); destruct (scan_sites m e2);
+        cbn in E1, E2 |- *; lia.
+    + intro es; intro H.
+      destruct es as [| e rest]; cbn [sumE scan_sites_list] in H |- *.
+      * reflexivity.
+      * assert (He : Nat.le 1%nat (e_fuel e)) by apply e_fuel_pos.
+        assert (E1 : match scan_sites m e with
+                     | NoSite => count_sites e = 0%nat | At _ _ => count_sites e = 1%nat
+                     | Many => Nat.le 2%nat (count_sites e) end)
+          by (apply IH1; lia).
+        assert (EL : match scan_sites_list m rest with
+                     | NoSite => sumE (fun x => count_sites x) rest = 0%nat
+                     | At _ _ => sumE (fun x => count_sites x) rest = 1%nat
+                     | Many => Nat.le 2%nat (sumE (fun x => count_sites x) rest) end)
+          by (apply IH2; lia).
+        destruct (scan_sites m e); destruct (scan_sites_list m rest);
+        cbn in E1, EL |- *; lia.
+Qed.
+
+(* The contract the issue #2 defect violated, stated once: the walker's verdict
+   is the site count, at the entry depth `e_fuel p`. *)
+Lemma scan_exact : forall p,
+  match one_choice_site p with
+  | NoSite => count_sites p = 0%nat
+  | At _ _ => count_sites p = 1%nat
+  | Many   => Nat.le 2%nat (count_sites p)
+  end.
+Proof.
+  intro p. apply (proj1 (scan_exact_aux (e_fuel p))). apply Nat.le_refl.
+Qed.
+
+Lemma scan_many_of_multi_site : forall p,
+  Nat.le 2%nat (count_sites p) -> one_choice_site p = Many.
+Proof.
+  intros p H. assert (Hc := scan_exact p).
+  destruct (one_choice_site p); cbn in Hc, H |- *;
+  first [ lia | reflexivity ].
+  (* The `At`/`NoSite` arms are arithmetic contradictions of `Hc` with `H`;
+     the `Many` arm is `Many = Many` - `reflexivity` (measured: `lia` fails
+     there, it has no arithmetic left to exploit). *)
+Qed.
 
 (* What the peek can decide (decision 17's three rulings + D4a's fourth): *)
 Inductive peek : Type := Trap | Forced : bool -> peek | Pair.
@@ -338,13 +532,24 @@ Definition arm_certify (e1 e2 : Expr) (fuel : nat)
 
 Definition peek_result (p : Expr) (fuel : nat) : peek :=
   match one_choice_site p with
-  | None => Trap
-  | Some (e1, e2) =>
+  | At e1 e2 =>
       match p with
       | Choice _ _ => arm_certify e1 e2 fuel true
       | _          => arm_certify e1 e2 fuel false
       end
+  | NoSite => Trap      (* no site: nothing to certify *)
+  | Many   => Trap      (* two+ sites, or a truncated walk: refuse (issue #2) *)
   end.
+
+(* Refusal is therefore unconditional at the peek (stated after `peek_result`
+   itself - the lemma's home follows its subject): a multi-site program can
+   never be certified, whatever the fuel.  The compile-side consequence is
+   pinned concretely in sec. 8's `c_choice_three_sites_refused`. *)
+Lemma c_multi_site_peek_traps : forall (p : Expr) (fuel : nat),
+  Nat.le 2%nat (count_sites p) -> peek_result p fuel = Trap.
+Proof.
+  intros p fuel H. unfold peek_result. rewrite (scan_many_of_multi_site p H). reflexivity.
+Qed.
 
 (* D4a: the materialized choice node (strategy sec. 4 verbatim regime).  The
    genuine pair gets NO silent pick and no trap - the emitted C shows BOTH
@@ -400,7 +605,7 @@ Definition pair_frag (v1 v2 : Val) : list Clight.statement :=
 (* The materialization itself, citable apart from the dispatch. *)
 Definition pair_result (p : Expr) (fuel : nat) : CRes SResult :=
   match one_choice_site p with
-  | Some (e1, e2) =>
+  | At e1 e2 =>
       match arm_sok_of e1 fuel, arm_sok_of e2 fuel with
       | Some v1, Some v2 =>
           (* leftmost IS the spec's observed value (arbiter spec above) *)
@@ -408,8 +613,49 @@ Definition pair_result (p : Expr) (fuel : nat) : CRes SResult :=
       | _, _ => @CTrap SResult nil  (* cannot happen at `Pair` (AVVal both),
                                        kept honest: the trap, never a guess *)
       end
-  | None => @CTrap SResult nil      (* unreachable: `Pair` implies a site *)
+  | _ => @CTrap SResult nil      (* unreachable: `Pair` implies a site *)
   end.
+
+(* The fragment bound of the materialization, stated OVER THE VERDICT.  Why
+   the case analysis lives in a lemma rather than inline (measured 2026-12-16,
+   rocq 9.1 at the kernel pin): `destruct` on the RAW walker `one_choice_site
+   p` - or on any name carrying its let-body, even after `set`/`revert`
+   gymnastics - drills into the stuck Fixpoint application's structural
+   argument and produces a 10-branch case split on `p`, never the 3-constructor
+   split on `site` the lemma is about.  Quantifying the verdict as an equality
+   HYPOTHESIS and rewriting the occurrences into it makes the split exactly
+   `site`'s three constructors (`destruct s as [ | e1 e2 | ]`; a nested
+   `[e1 e2]` pattern is itself rejected as a second disjunctive pattern).
+   The `arm_sok_of` destructs ARE value case splits, measured in the same
+   probe: their whnf is a stuck MATCH over the fold application, whereas the
+   walker's whnf is a stuck application - the distinction the tactic honors. *)
+Lemma pair_result_frag_bound_of_site : forall (p : Expr) (fuel : nat) (s : site),
+  s = one_choice_site p ->
+  match pair_result p fuel with
+  | @CDone _ l _ => Datatypes.length l = 1%nat \/ Datatypes.length l = 3%nat
+  | @CLoop _ l   => Datatypes.length l = 0%nat
+  | @CTrap _ l   => Datatypes.length l = 0%nat
+  end.
+Proof.
+  intros p fuel s Hs.
+  unfold pair_result.
+  rewrite <- Hs in *.
+  destruct s as [ | e1 e2 | ].
+  + (* `NoSite`: the materialization falls through to its trap arm (length
+       0).  Kept as an explicit arm, not a `lia` trick: issue #2's carrier
+       made the three arms visible for the first time. *)
+    cbn [Datatypes.length Datatypes.app]. reflexivity.
+  + assert (Hlen : forall (v1 v2 : Val),
+      Datatypes.length (pair_frag v1 v2) = 3%nat).
+    { intros v1 v2. cbn [pair_frag Datatypes.length Datatypes.app]. reflexivity. }
+    destruct (arm_sok_of e1 fuel) as [v1 |].
+    * destruct (arm_sok_of e2 fuel) as [v2 |].
+      { right. rewrite Hlen. reflexivity. }
+      { cbn [Datatypes.length Datatypes.app]. reflexivity. }
+    * cbn [Datatypes.length Datatypes.app]. reflexivity.
+  + (* `Many`: refusal materializes the trap, never a guess (issue #2). *)
+    cbn [Datatypes.length Datatypes.app]. reflexivity.
+Qed.
 
 Definition compile (p : Expr) (fuel : nat) : CRes SResult :=
   match peek_result p fuel with
@@ -644,20 +890,13 @@ Proof.
   - (* Forced: the D3 chain, verbatim. *)
     apply frag_bound_of_verdict. apply c_frag_of_fold.
   - (* Pair: static structure, no fold in the fragment's accounting.  The
-       node's length is pinned once (Hlen); every shape of the materialization
-       decision - site present or not, each arm a value or not - closes on it
-       or on `length nil = 0`. *)
-    assert (Hlen : forall (v1 v2 : Val),
-      Datatypes.length (pair_frag v1 v2) = 3%nat).
-    { intros v1 v2. cbn [pair_frag Datatypes.length Datatypes.app]. reflexivity. }
-    unfold pair_result.
-    destruct (one_choice_site p) as [[e1 e2] |].
-    + destruct (arm_sok_of e1 fuel) as [v1 |].
-      * destruct (arm_sok_of e2 fuel) as [v2 |].
-        { right. rewrite Hlen. reflexivity. }
-        { cbn [Datatypes.length Datatypes.app]. reflexivity. }
-      * cbn [Datatypes.length Datatypes.app]. reflexivity.
-    + cbn [Datatypes.length Datatypes.app]. reflexivity.
+       node's length is pinned once (Hlen, inside the helper); every shape of
+       the materialization decision - site present or not, each arm a value
+       or not - closes on it or on `length nil = 0`.  The case analysis is
+       discharged by `pair_result_frag_bound_of_site` applied AT the raw
+       verdict: destructing the walker here drills into `p` (measured - the
+       helper's header records the wall and the exact tactic shape). *)
+    apply (pair_result_frag_bound_of_site p fuel (one_choice_site p)). reflexivity.
 Qed.
 
 (* ============================================================================
@@ -912,6 +1151,30 @@ Proof. reflexivity. Qed.
 Lemma c_choice_two_sites_refused :
   compile (Choice (Choice (Ret (VInt 1)) (cprim PDiv [VInt 1; VInt 0])) (Ret (VInt 2))) 5%nat
   = @CTrap SResult nil.
+Proof. reflexivity. Qed.
+
+(* (4), the measured shape that broke, pinned at the fix (2026-12-16, issue
+       #2; probe docs/probes/p533/).  `Seq (Seq c1 c2) c3` carries THREE
+       sites; the two-state walker collapsed `c1`+`c2` into the same `None`
+       that means "zero sites", and the outer `pick_site` REVIVED `c3` as
+       THE site - measured at the pin: `one_choice_site = Some (Ret 3, div0)`,
+       `peek_result = Forced true`, `compile = CDone SStuck`: an answer
+       where decision 17's contract requires `CTrap`.  Under the three-state
+       carrier the collapsed subtree answers `Many`, `Many` absorbs, and the
+       refusal stands at every level. *)
+Definition c_three_sites : Expr :=
+  Seq (Seq (Choice (Ret (VInt 1)) (cprim PDiv [VInt 1; VInt 0]))
+           (Choice (cprim PDiv [VInt 2; VInt 0]) (Ret (VInt 2))))
+      (Choice (Ret (VInt 3)) (cprim PDiv [VInt 1; VInt 0])).
+
+Lemma c_scan_three_sites_many : one_choice_site c_three_sites = Many.
+Proof. reflexivity. Qed.
+
+Lemma c_choice_three_sites_peek_traps : peek_result c_three_sites 50%nat = Trap.
+Proof. reflexivity. Qed.
+
+Lemma c_choice_three_sites_refused :
+  compile c_three_sites 50%nat = @CTrap SResult nil.
 Proof. reflexivity. Qed.
 
 (* Fuel honesty at the boundary: certified left, fold too shallow - the budget

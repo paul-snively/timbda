@@ -218,7 +218,13 @@ with subE (k d : nat) (e : Expr) : Expr :=
   | Fail => Fail
   | Iter ic b r => Iter ic (subE k d b) (subE k d r)
   | Block slots body =>
-      Block (walkSlotsV (fun v q => subV k (d + q) v) d slots)
+      (* Same 2026-12-16 fix as Syntax.v/Semantics.v (issue #3): the walker is
+         seeded at `d` and supplies the ABSOLUTE cutoff `d+i` at slot i, so
+         adding `d` here computed 2*d+i.  This is the fourth site of the family
+         (found by auditing every seeded walker, not from the issue report):
+         `subE` feeds `bodyToSlotV` and `promote_ok`, so the rewrite-side slot
+         machinery carried the same arithmetic. *)
+      Block (walkSlotsV (fun v cutoff => subV k cutoff v) d slots)
             (subE k (d + length slots) body)
   end.
 

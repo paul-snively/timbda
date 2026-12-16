@@ -1,7 +1,7 @@
 # Timbda-0 Verified Compiler — Master Plan
 
 Status: plan settled; per-milestone DoDs + statuses recorded at § 5.0 (M-1/M0 closed, M1 closed,
-M2 closed 2026-11-27; M3 next). Last updated: 2026-11-27.
+M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increment, decision 21).
 Authoritative recapitulation. Supporting decision records are also stored in Strata memory
 (tags: timbda, gallina-kernel, ctrees, certirocq, boost-context, nix, bazel, hermetic-llvm,
 compcert, clight, tbaa) — recall via /recall or find_solutions with tag "timbda".
@@ -1226,6 +1226,81 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
     constrains the two CLANG corners (nix + hermetic toolchain), not the fork's MLIR APIs.
     The M-1..M2-era record stands: those increments ran 0.8.27/23.1.2, and sec. 13.10's
     "vintage pair" (23.1.0 vs 23.1.2) is closed by this batch.
+
+21. (2026-12-16) **Coq-side hotfix increment for issues #2/#3 (measured by probe
+    docs/probes/p533/): the choice-site scan carries THREE states, and every binder-walker
+    slot callback uses the absolute cutoff the walker already computes.  Both fixed against
+    the measurements, pinned in the gate corpus; the byte-pinned M2 evidence provably
+    unmoved.**  Eliminations against measured facts:
+    (a) #2, the carrier.  The defect is encoding: `option` gives "zero sites" and "refused
+        (two collapsed)" and "truncated walk" the SAME value `None`, and `pick_site` then
+        re-opens a collapsed refusal - three sites are the minimum that hides a `Many`
+        (p533).  Two fix shapes measured against the probe: keep `option` and thread a
+        collapse-flag through the walker - REFUSED: exactness stays a comment and a
+        truncated walk stays inexpressible; a three-state carrier `NoSite | At | Many` with
+        `Many` absorbing - ADOPTED: the walker's correctness becomes a lemma
+        (`count_sites` + `scan_exact`: at depth `e_fuel p` the scan's verdict IS the site
+        count), and refusal and truncation both answer `Many` - refusal, never a granted
+        site.  `c_multi_site_peek_traps` states the unconditional refusal at the peek; the
+        measured revival program is pinned green (`c_scan_three_sites_many`,
+        `c_choice_three_sites_peek_traps`, `c_choice_three_sites_refused`: `compile p3 50
+        = CTrap`, the verdict decision 17's contract demanded).  Decision 17's contract is
+        unchanged - it was the spec the code failed; the fix makes the code answer to it.
+    (b) #3, the arithmetic.  The documented convention (slot i at cutoff `d+i`,
+        DESIGN-NOTES sec. 1) was RIGHT; four callbacks double-counted `d`, computing
+        `2*d+i` at `d > 0`: `liftE`/`shrinkE` (Syntax.v), `closeE` (Semantics.v), `subE`
+        (Rewriting.v - the FOURTH site, found by auditing every seeded walker, not from the
+        issue report; it feeds `bodyToSlotV`/`promote_ok`).  The walkers are untouched:
+        their counter IS the absolute cutoff - the convention `Checks.v`'s `allSlotsV`
+        already implemented (which is why the checker, its G1 well-scopedness gate, and the
+        `blocks_closed_*`/`slots_closed_*` attestations needed NO change).  Alternative
+        REFUSED: re-seeding the walkers at 0 and keeping the callbacks' `+ d` - it would
+        strand the walker's own argument (the entry cutoff IS what `d` carries), force every
+        callback to rebuild `d` from its position, and leave the gate-pinned `allSlotsV`
+        alone as the odd convention out.  Green pins: `coq/tests/KernelTest.v` family E -
+        `closeE`/`liftE`/`shrinkE`/`subE` at `d=1`, the `d=0` control (the residue is
+        CORRECTLY open - the reason the corpus missed the defect), the one-binder `closeV`
+        capture, and the end-to-end denotations: `capture_program` evaluates to `SOk (VInt
+        7)` and its `PAdd` wrapper to `SOk (VInt 15)`; at the pre-fix pin these measured
+        the dangling `VVar 1` and `SStuck`.
+    (c) Corpus honesty.  The M2 byte pins are unmoved, for a measured reason and not by
+        hope: the golden-compile corpus contains no `Block` node at all (grep of
+        GoldenCompile.v); at 0/1/2 choice sites the three-state scan agrees with the old
+        verdicts arm-for-arm (the revival needs 3+ sites); and every corpus block walks at
+        seed `d=0`, where old and new arithmetic compute the same function.  Verified by
+        the full ten-lane chain re-run green on this increment (golden-compile,
+        corpus-differential, kernel tests all unchanged verdicts).
+    (d) Owned correction.  One counterparty pin of OURS (`p533_expected.v`'s `p533x_closeV`)
+        pinned a two-lambda composition where the open residue is CORRECT behavior - the
+        slot reference names a retained local binder; the draft never separated that shape
+        from the defect.  Dated amendment in that file; the corrected one-binder claim is
+        the family E pin.  The probe's defect confirmations stand unchanged - this is a
+        correction of a counterparty expectation, not of a measurement.
+    (e) Proof shape, a measured wall (rocq 9.1 at the kernel pin): neither the exactness
+        lemmas nor the D4a pair bound may case-split the walker inline - `destruct` on the
+        stuck Fixpoint APPLICATION `scan_sites (e_fuel p) p`, or on any name carrying its
+        let-body even after `set`/`revert`, drills into the Fixpoint's structural argument:
+        a 10-branch split on `p`, never the carrier's three constructors (a nested `[e1 e2]`
+        intro pattern is separately rejected as a second disjunctive pattern).  The accepted
+        shape quantifies the verdict as a hypothesis - `s = one_choice_site p ->`, unfold the
+        consumer, `rewrite <- Hs in *`, pattern-free `destruct s` - and the main lemma
+        consumes the helper at the raw verdict (`apply ... (one_choice_site p)`); a stuck
+        MATCH-headed whnf (`peek_result`, `arm_sok_of`) is value-split-safe, which is why
+        those destructs stayed inline.  `pair_result_frag_bound_of_site`'s header records
+        the wall; the recipe was probe-verified against the pinned rocq end-to-end before
+        transplant.  A second wall the same build measured: the ctrees `Eq` import
+        transitively exports RelationAlgebra's KAT bracket `Notation "[ p ]" := (inj p)`
+        (kat.v:26; its error carrier is `car (tst ?n)`, lattice.v:43), so an unpinned
+        list literal at a transparent-Definition argument (`closeE 1 [VInt 7] ...`)
+        elaborates as a KAT term, not a list - notation interpretation never unfolds
+        `env` to see `list Val`; constructor positions (`TupE`, `Block`) resolve
+        correctly, which is why no landed pin was affected.  Family E's env literals
+        are scope-pinned `%list`; the KernelTest.v family header records the trap.
+    Drawer note: the M3 hint/hint-queue ruling (decision 18) now starts from a scan that
+    cannot re-open; the three-state carrier is also the shape the multi-observer (D4b/M3)
+    "counted sum" generalization extends naturally - `count_sites` is already that count.
+    #4/#5 (canonicalizer `zext`/Geq-Leq) stay open for the dialect-side increment, whose
+    acceptance pins (`p533_expected`-style, C++) p533 already wrote.
 
 ## 9. Known reference anchors
 

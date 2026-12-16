@@ -13,6 +13,16 @@ Rule provenance itself lives in `docs/VERSE-RULES.md`; milestone scope in
   slot `i` may refer to the `i` slots listed before it, so at slot `i`'s entry
   position the cutoff is `i + d` (where `d` counts binders already crossed
   *outside* the block); the body position has cutoff `|X| + d`.
+  [Dated amendment 2026-12-16, GitHub issue #3, probe docs/probes/p533/: the
+  convention was right; the CODE reading it was not.  `walkSlotsV` is seeded
+  at `d`, so its callback already receives the ABSOLUTE cutoff `d+i` at slot
+  i - the M0-era callbacks added the outer `d` a second time, computing
+  `2*d+i`, wrong for every `d > 0` (measured end-to-end: a closed program
+  evaluating to a dangling `VVar`).  Fixed in `liftE`/`shrinkE` (Syntax.v),
+  `closeE` (Semantics.v) and `subE` (Rewriting.v - the fourth site, found by
+  auditing every seeded walker); pinned by `coq/tests/KernelTest.v` family E.
+  `Checks.v`'s `allSlotsV` had the convention right all along, which is what
+  let the fix land without touching the checker or its closed-attestations.]
 - Slot values are `option Val`: `None` = declared-but-unvalued, the domain of
   the promote/Gc rules (VERSE-RULES § 2, Fig. 8).  Non-recursive slots only;
   recursive heaps are the Gc-Rec/Def-Rec Tier-2 rows.  What that boundary is, in
@@ -44,7 +54,7 @@ Probe files: `/tmp/opencode/synprobe/p1..p15.v` (rocq 9.1.0, switch
 | Same block plus a **list-typed** member (`fVs : list Val -> list Val`) | **rejected** — "Cannot guess decreasing argument of fix" / "Recursive call to fa2 has principal argument equal to "v" instead of "rest"" |
 | Element↔list cycles written with the accumulator idiom (`with fGo : nat -> list A -> list A := fix go ... end 0`) | **rejected** (same messages) |
 | Eta self-calls inside a mutual block: `map (liftV k d) vs`, `existsb (occursE i) es` | accepted, computes correctly |
-| Total walker taking an **opaque callback** (`walkSlotsV (cb : Val -> nat -> Val)`), fed `fun v i => liftV k (i + d) v` from the element block | accepted, computes correctly |
+| Total walker taking an **opaque callback** (`walkSlotsV (cb : Val -> nat -> Val)`), fed `fun v i => liftV k (i + d) v` from the element block | accepted; **computed `2*d+i`, not `d+i`, for `d > 0`** - the walker counter is already absolute, the extra `d` double-counted (measured 2026-12-16, issue #3/p533; callback now `fun v cutoff => liftV k cutoff v`, pinned in KernelTest family E) |
 | Uniform-`nat`-fuel mutual block (fuel at argument position 1 of every member) | accepted (kept as the fallback if eta-calls ever meet a proof wall) |
 | Cutoff threaded through the *returned* function (`match v return (nat -> Val) with ...`) | accepted, but list cases must then be stubbed or supplied separately |
 | `Inductive PrimResult := PRes Val \| ...` (anonymous constructor parameter) | **rejected**: "Cannot infer the type of Val" — write `PRes : Val -> PrimResult` |
@@ -67,6 +77,17 @@ and element-only mutual blocks `{liftV,liftE}`, `{shrinkV,shrinkE}`,
 Block (walkSlotsV (fun v i => liftV k (i + d) v) d slots)
       (liftE k (length slots + d) body)
 ```
+
+[Dated amendment 2026-12-16 (issue #3, p533): the shape was kept, the
+callback's arithmetic corrected - `walkSlotsV` fed at `d` hands the callback
+the absolute cutoff already, so the `M0` spelling above computed `2*d+i` at
+slot `i`.  What the kernel now reads:
+
+```coq
+Block (walkSlotsV (fun v cutoff => liftV k cutoff v) d slots)
+      (liftE k (length slots + d) body)
+```
+]
 
 This keeps every recursive call structurally decreasing on a Val/Expr, so no
 fuel is needed anywhere in the kernel — which matters because the M0 soundness

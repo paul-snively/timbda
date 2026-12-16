@@ -189,7 +189,13 @@ with liftE (k d : nat) (e : Expr) : Expr :=
   | Fail => Fail
   | Iter ic b r => Iter ic (liftE k d b) (liftE k d r)
   | Block slots body =>
-      Block (walkSlotsV (fun v i => liftV k (i + d) v) d slots)
+      (* 2026-12-16 fix (issue #3, docs/probes/p533/): the walker counter IS the
+         absolute cutoff (`cb v d0`, then `S d0`), so the callback must NOT add
+         `d` again - slot i sits at cutoff d+i, exactly the header rule and
+         exactly what `allSlotsV` in Checks.v already does.  The M0-era callback
+         computed 2*d+i (measured defect: a slot initializer under a binder
+         treated as locally bound, so closure conversion left a dangling VVar). *)
+      Block (walkSlotsV (fun v cutoff => liftV k cutoff v) d slots)
             (liftE k (length slots + d) body)
   end.
 
@@ -223,7 +229,8 @@ with shrinkE (d : nat) (e : Expr) : Expr :=
   | Fail => Fail
   | Iter ic b r => Iter ic (shrinkE d b) (shrinkE d r)
   | Block slots body =>
-      Block (walkSlotsV (fun v i => shrinkV (i + d) v) d slots)
+      (* Same fix as the `liftE` arm: the walker supplies the absolute cutoff. *)
+      Block (walkSlotsV (fun v cutoff => shrinkV cutoff v) d slots)
             (shrinkE (length slots + d) body)
   end.
 
