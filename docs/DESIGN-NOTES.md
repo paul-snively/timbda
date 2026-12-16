@@ -1088,6 +1088,17 @@ size) before the canonicalizer consumes IR the corpus did not generate.  Mechani
 literals wider than the mirror are rejected at verification, plus a span bound on eager
 `DotDot` materialisation; not fuel.
 
+*Dated amendment 2026-12-16 (GitHub issue #4, probe docs/probes/p533/).*  "`zOf`'s zext asserts on
+inputs wider than the mirror" was true as written and is now "`zOf`'s **sext** does": the mirror read
+the two's-complement bits of an `APIntAttr` as **non-negative** (`zext`), so a negative literal of
+width `w < 128` entered the mirror as its 128-bit two's-complement value - p533 measured
+`add[7,-2]` folding to `18446744073709551621` at `a6532be0`.  Kernel `VInt` is Z; the sign reading
+(`sext`) is the Z reading, and it is what `zOf` uses now.  The width rejection is *kept*: `sext`
+asserts on inputs wider than the mirror exactly as `zext` did, and `sextOrTrunc` - which would answer
+a wider-than-mirror literal by silently truncating it - was refused, because the obligation above is
+that such literals are *rejected*, not folded.  The wider-than-mirror materialisation bound stays
+owed unchanged.  Counterparty executable pins: `//dialect:timbda_canonicalization_test`.
+
 ## 11. The m2 corpus gate executed (measured 2026-11-22)
 
 `tests/corpus/m2-det.texpr` - 29 claims written by hand on 2026-11-21 per decision 6's ritual - has

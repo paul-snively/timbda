@@ -1,7 +1,7 @@
 # Timbda-0 Verified Compiler — Master Plan
 
 Status: plan settled; per-milestone DoDs + statuses recorded at § 5.0 (M-1/M0 closed, M1 closed,
-M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increment, decision 21).
+M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increments, decisions 21-22).
 Authoritative recapitulation. Supporting decision records are also stored in Strata memory
 (tags: timbda, gallina-kernel, ctrees, certirocq, boost-context, nix, bazel, hermetic-llvm,
 compcert, clight, tbaa) — recall via /recall or find_solutions with tag "timbda".
@@ -1301,6 +1301,64 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
     "counted sum" generalization extends naturally - `count_sites` is already that count.
     #4/#5 (canonicalizer `zext`/Geq-Leq) stay open for the dialect-side increment, whose
     acceptance pins (`p533_expected`-style, C++) p533 already wrote.
+
+22. (2026-12-16) **Dialect-side hotfix increment for issues #4/#5 (measured by probe
+    docs/probes/p533/): the Z mirror reads SIGNED, the Geq/Leq arms are direct
+    transcriptions, and the canonicalizer finally has an executable lane - which found a
+    third defect the moment it ran.**  Eliminations against measured facts:
+    (a) #4, the sign.  `zOf` was `zext`: an `APIntAttr` of width w < 128 carries two's-
+        complement bits, and `zext` read them non-negative - p533 measured `add[7,-2]`
+        misfold to 18446744073709551621 (= 2^64 + 5; the true sum 5 visible in the low
+        bits).  Kernel `VInt` is Z, so `sext` is the Z reading - ADOPTED.  `sextOrTrunc`
+        REFUSED: it answers a wider-than-mirror literal by silently truncating what
+        DEV-20 records as a *refusal* (dated amendment in DESIGN-NOTES sec. 10; the
+        materialisation-bound obligation there is owed, unchanged).
+    (b) #5, the swap.  The Geq/Leq arms of `prim_total` carried a `!` on each `ltZ` leg -
+        each arm answering the OTHER relation; strict pairs flipped (geq[3,2] failed where
+        the kernel answers `PRes 3`), equal pairs survived only via the eqb leg.  Fix:
+        delete both `!`, making the arms literal transcriptions of Syntax.v 354-357.  The
+        Gt/Lt arms were already direct transcriptions and stand untouched - as the probe
+        confirmed them - and the Fig. 10 `RewGt1/RewGt2` guards are Gt-pair row guards,
+        not the fold's comparison arms; untouched too.  The defect was confined exactly as
+        measured.
+    (c) The executable lane.  `dialect/timbda_canonicalization_test.cpp` (cc_test
+        `//dialect:timbda_canonicalization_test`, joined to `bazel-lane.sh`'s target list
+        and status `build_targets`, so the bazel-native-tests gate lane runs it): 14 pins
+        driving the REAL generated fold - `populateTimbdaCanonicalization` (= `populate-
+        WithGenerated`, the 23 DRR rewriters) under `applyPatternsGreedily` - at i8/i64,
+        verdict-for-verdict against the kernel table (`prim_total`, Syntax.v 352-357) up
+        to and including the gate-pinned Coq div quadrants (`c_prim_div_floor_negq/
+        negp`: `Z.div 7 (-2) = VInt (-4)` measured by Compile.v reflexivity - authority
+        read from the kernel, not from arithmetic folklore).  Verdicts read from the
+        defining OP behind a stable wrapper (IntOp/FailOp/stuck-PrimOp, `getSExtValue`),
+        never from attribute PRINTING, which is sign-ambiguous (the probe printed the
+        128-bit two's-complement).  Wrapper frame is load-bearing: every timbda value op
+        is `Pure` (Timbda.td:120-123) and the greedy driver erases trivially-dead chains
+        - a bare-module wrapper vanished root-to-leaf, fold and all (measured); the pins
+        sit inside `func.func @main ... return %w`.
+    (d) Running the fold found more (each fixed in place, each recorded where it bit).
+        First fold, first crash: `makeIntValue`'s grow-don't-truncate ladder chose the
+        type by value-fit but never resized the `APInt`, and this MLIR pin asserts
+        APInt-width == type-width in `IntegerAttr::get` - a latent defect reachable only
+        at runtime, and no lane had ever run the fold; that is decision 21's "why the
+        gate misses #4/#5" proving itself.  Fix: exact `zextOrTrunc` under the ladder's
+        own fit tests plus an explicit assert, keeping DEV-20's wider-than-mirror refusal
+        a crash.  Three notation walls measured on the way (pinned in the test header):
+        `parseSourceString` yields `OwningOpRef<Operation *>` (no `OwningModuleRef`);
+        custom assembly formats take no SSA type annotation (the single `!timbda.value`
+        result is ODS-inferrable; a trailing `: !timbda.value` is a parse error) and the
+        prim enum wants its bare case mnemonic (`#timbda<prim add>` is the generic-form
+        spelling); a failed expectation in OUR first draft (`add[7,-2] = 15` - the Coq-
+        side `capture_add` wrapper value, not the kernel's answer `5`) was refused by the
+        lane exactly as designed: the lane has teeth.
+    (e) Ledger and honesty.  `timbda-opt` driver: TOOLING T-006, NOT declined, with the
+        acceptance list pinned (opt binary exposing `--canonicalize`; lit CHECKs pinned
+        from corpus evidence; FileCheck re-expression of these 14 pins as the regression
+        seed).  `prim-fold.mlir` keeps its honest skip with a dated amendment pointing at
+        the new lane.  Coq-side byte pins untouched: no `.td` changed, so the tblgen-
+        golden artifacts are byte-identical by construction; the Coq tree untouched by
+        this increment.  `p533_cxx.cpp` stays the defect record at `a6532be0`; the
+        in-repo cc_test supersedes it as the live executable check.
 
 ## 9. Known reference anchors
 

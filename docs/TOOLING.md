@@ -164,3 +164,31 @@ milestone, per the terse-shape ruling below).  Three surfaces assert it:
 When a returning reader should see it: README table (statuses + one-liners,
 mirrored from the table of record) and the GitHub About ("Latest milestone: ...
 Next: ...").
+
+### T-006: timbda-opt driver — the owed half of prim-fold.mlir (2026-12-16, issue #4/#5 increment)
+
+`tests/lit/canonicalize/prim-fold.mlir` carries `REQUIRES: timbda-opt` and is
+counted UNSUPPORTED in `checks.dialect-lit-tests` - an honest skip, not a fake
+pass.  The p533 probe (docs/probes/p533/) measured what that blind spot costs:
+the two dialect-side defects it found (#4 `zext` sign loss, #5 the swapped
+Geq/Leq arms) were invisible to every gate lane because no lane ran the
+canonicalizer over negative literals or comparison rows.
+
+**Coverage bought in this increment** (the ruling: executable pins now, the
+driver when it lands): `//dialect:timbda_canonicalization_test` - 14 pins
+driving the real 23-pattern generated fold (`populateTimbdaCanonicalization` +
+`applyPatternsGreedily`) at i8/i64, verdict-for-verdict against the kernel
+`prim_total` table (coq/Syntax.v 352-357), signed outputs compared
+semantically (`getSExtValue`), the whole negative-literal quadrant of #4 and
+both directions of the #5 swap included: 14 pins.  It joins `bazel-lane.sh`'s target
+list, so the bazel-native-tests lane runs it on every gate.
+
+**Owed when the driver lands** (this is the acceptance list, not a wish):
+(a) a timbda-aware opt binary exposing `--canonicalize` with the timbda
+dialect + canonicalization patterns registered; the gate lane sets
+`TIMBDA_OPT` and the lit file's `REQUIRES` stops skipping; (b) its lit CHECKs
+pinned from the corpus corner's evidence (tests/corpus), per the lit file's
+own header - not invented; (c) regression seed = the 14 pins of
+`timbda_canonicalization_test.cpp` re-expressed as FileCheck lines, so the lit
+lane and the unit lane agree verdict-for-verdict.  Not declined (contrast
+T-001's DECLINED): the driver is scheduled work with a pinned acceptance list.

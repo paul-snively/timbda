@@ -48,6 +48,7 @@ BAZEL_MEM_FLAGS=""
 if [ -n "${TIMBDA_BAZEL_JOBS:-}" ]; then BAZEL_MEM_FLAGS="$BAZEL_MEM_FLAGS --jobs=$TIMBDA_BAZEL_JOBS"; fi
 if ! bazel --batch test $BAZEL_MEM_FLAGS \
       //dialect:timbda_dialect_test \
+      //dialect:timbda_canonicalization_test \
       //dialect:TimbdaCanonicalization \
       //dialect:TimbdaCanonicalizationIncGen \
       //dialect:TimbdaDialect > "$LOG" 2>&1; then
@@ -80,7 +81,7 @@ chmod 644 tools/build/bazel-evidence/TimbdaCanonicalization.cpp.inc
   echo "bazel_version=$(bazel --version 2>&1 | grep -m1 '^bazel ')"
   echo "bazelversion_file=$(cat .bazelversion)"
   echo "llvm_bazel_dep=$(grep -m1 'bazel_dep(name = "llvm"' MODULE.bazel)"
-  echo 'build_targets=//dialect:timbda_dialect_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect'
+  echo 'build_targets=//dialect:timbda_dialect_test //dialect:timbda_canonicalization_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect'
   echo "build_completed=$COMPLETED"
   echo "test_summary=$(printf '%s' "$TESTLINES" | tr '\n' ';')"
   echo 'bazel_rc=0'

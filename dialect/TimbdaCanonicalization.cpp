@@ -156,11 +156,21 @@ SmallVector<APInt, 4> intAttrsOf(OperandRange args) {
 // Z mirror (docs/DESIGN-NOTES.md DEV-20).  The kernel computes over Z; the
 // dialect mirrors Z with APInt and evaluates closed literal prim operands at
 // 128 bits.  That exactness is a corpus bound, not an arithmetic guarantee:
-// plain APInt `+ - *` wrap modulo 2^128, and `zOf`'s zext asserts on inputs
+// plain APInt `+ - *` wrap modulo 2^128, and `zOf`'s sext asserts on inputs
 // wider than the mirror - DEV-20 records the width/fuel bound that closes
 // this on the lowering side (M2).  Fresh int literals keep the width already
 // carried by the row's int literals and grow to 64-bit, then to the 128-bit
 // Z mirror: literals grow, they never truncate (DEV-20).
+//
+// Signedness (GitHub issue #4, probe docs/probes/p533/, measured 2026-12-16):
+// the mirror is SIGN-extension.  Kernel `VInt` is Z; an `APIntAttr` of width
+// w carries the literal's two's-complement bits, and `zext` read those bits
+// as non-negative - `-2 : i8` entered the mirror as
+// 18446744073709551614 and poisoned every row touching it (p533 measured
+// add[7,-2] = 18446744073709551621).  `sext` is the Z reading, and it
+// asserts for inputs wider than the mirror exactly as the old `zext` did, so
+// the DEV-20 width rejection is kept (NOT `sextOrTrunc`, which would
+// silently truncate what DEV-20 refuses).
 //
 // `Z.div` floor-divides (`Z.div_mod` signs the remainder like the divisor);
 // `sdiv` truncates toward zero, so `divZ` corrects the quotient.
@@ -168,7 +178,7 @@ SmallVector<APInt, 4> intAttrsOf(OperandRange args) {
 
 constexpr unsigned kZBits = 128;
 
-APInt zOf(const APInt &a) { return a.zext(kZBits); }
+APInt zOf(const APInt &a) { return a.sext(kZBits); }
 
 APInt addZ(const APInt &a, const APInt &b) { return zOf(a) + zOf(b); }
 APInt subZ(const APInt &a, const APInt &b) { return zOf(a) - zOf(b); }
@@ -225,8 +235,19 @@ Value makeIntValue(PatternRewriter &rewriter, Location loc, const APInt &k,
                       ? seed
                       : (k.isSignedIntN(64) ? rewriter.getI64Type()
                                             : rewriter.getIntegerType(kZBits));
+  // Spelling step measured against the pinned MLIR (issue #4/#5 increment):
+  // `IntegerAttr::get` asserts APInt-width == type-width (hermetic-llvm
+  // BuiltinAttributes.cpp.inc:404; the new timbda_canonicalization_test hit
+  // it on the first real fold - no earlier lane ever executed the fold at
+  // runtime, the same blind spot p533 records for #4/#5).  The ladder chose
+  // the type by value-fit but never resized the value to it.  Resize exactly:
+  // zextOrTrunc is lossless under the ladder's own fit tests, and the assert
+  // keeps DEV-20's refusal of a wider-than-mirror value an assertion, not a
+  // silent truncation.
+  assert(k.isSignedIntN(t.getWidth()) &&
+         "literal does not fit the Z mirror (DEV-20 width obligation)");
   return rewriter.create<TimbdaIntOp>(loc, ValueType::get(rewriter.getContext()),
-                                      IntegerAttr::get(t, k));
+                                      IntegerAttr::get(t, k.zextOrTrunc(t.getWidth())));
 }
 
 //===----------------------------------------------------------------------===//
@@ -381,11 +402,17 @@ PrimRes primTotal(TimbdaPrimOp prim) {
     const APInt a = (*ab)[0], b = (*ab)[1];
     // Syntax.v 354-357: `PGt: Z.ltb b a`, `PLt: Z.ltb a b`, `PGEq: Z.ltb b a
     // || a = b`, `PLEq: Z.ltb a b || a = b`; on success the value is the
-    // *first* operand's `VInt a`.
+    // *first* operand's `VInt a`.  (GitHub issue #5, probe docs/probes/p533/,
+    // measured 2026-12-16: the Geq and Leq arms implemented EACH OTHER's
+    // relation - the `!` on the ltZ leg answered `not-less` where the kernel
+    // answers `less`; the eqb leg already covered the equal pairs, so only
+    // the strict pairs flipped, and every flip was a wrong success/failure
+    // pair: geq[3,2] failed where the kernel answers `PRes 3`.  Gt/Lt above
+    // were direct transcriptions and stand untouched.)
     bool success = p == Prim::Gt ? ltZ(b, a)
                     : p == Prim::Lt ? ltZ(a, b)
-                    : p == Prim::Geq ? (!ltZ(b, a) || zOf(a).eq(zOf(b)))
-                                     : (!ltZ(a, b) || zOf(a).eq(zOf(b)));
+                    : p == Prim::Geq ? (ltZ(b, a) || zOf(a).eq(zOf(b)))
+                                     : (ltZ(a, b) || zOf(a).eq(zOf(b)));
     if (!success)
       return PrimRes::ofFail();
     return PrimRes::ofInt(a, seedFromIntOps(args));

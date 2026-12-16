@@ -194,3 +194,46 @@ record again when it lands.  What landed:
 * `p533.v` (the bug-state kernel pins) is deliberately STALE from here on:
   it snapshots `a6532be0`, and that is its job.  The post-fix values are
   family E, not an edit of this record.
+
+## Fix status amendment 2 (2026-12-16, dialect-side landing, parent main@`73bdeabc`)
+
+* **#4 fixed** - `zOf` is now `sext`: the sign reading of the kernel's Z, in a
+  dated header block in `dialect/TimbdaCanonicalization.cpp`.  The DEV-20
+  width rejection is KEPT (`sext` asserts for inputs wider than the 128-bit
+  mirror exactly as `zext` did; `sextOrTrunc` was REFUSED - it would silently
+  truncate what DEV-20 refuses).  The negative-literal rows measured here as
+  misfolds now answer the kernel way.
+* **#5 fixed** - the two `!` are gone from the Geq/Leq arms of
+  `TimbdaCanonicalization.cpp`: the arms are direct transcriptions of
+  Syntax.v 354-357 (`Geq: ltZ b a || eq`, `Leq: ltZ a b || eq`).  The Gt/Lt
+  arms were direct transcriptions and stand untouched - as the probe itself
+  confirmed them - and the Fig. 10 `RewGt1/RewGt2` guards (`Z.ltb b a =
+  true/false`) are the Gt-pair rules, untouched: the defect was confined to
+  the fold's comparison arms exactly as measured.
+* **New executable lane** - `dialect/timbda_canonicalization_test.cpp`
+  (cc_test `//dialect:timbda_canonicalization_test`, in the `bazel-lane.sh`
+  target set, run by the bazel-native-tests lane): 14 pins driving the REAL
+  23-pattern generated fold (`populateTimbdaCanonicalization` +
+  `applyPatternsGreedily`) at i8/i64, verdict-for-verdict against the kernel
+  `prim_total` table, negative results compared semantically
+  (`getSExtValue` - attribute PRINTING is sign-ambiguous, the values are not).
+  It covers the whole negative-literal quadrant of #4 (exactly p533's
+  measurements, kernel-answered: `add[7,-2] = 5`, both floor-division
+  quadrants `-4`, `neg`) and both directions of the #5 swap (`geq[2,1] =
+  PRes 2`, `geq[1,2] = PFail` - the kernel answers this record measured
+  flipped).  `p533_cxx.cpp` stays the defect record (snapshot of
+  `a6532be0`, that is its job); the in-repo cc_test supersedes it as the
+  live executable check.
+* Gate blind spot ("Why the gate misses #4/#5"): closed at the
+  pattern-pipeline level by the lane above - and the blind spot then proved
+  itself the hard way.  Running the fold for the first time crashed it:
+  `makeIntValue`'s width ladder chose the attribute type by value-fit but
+  never resized the `APInt` to it, and the pinned MLIR asserts APInt-width ==
+  type-width in `IntegerAttr::get` (BuiltinAttributes.cpp.inc:404).  No
+  earlier lane ever reached that line because no earlier lane ever *ran* the
+  canonicalizer.  Fixed in the same increment: exact `zextOrTrunc` under the
+  ladder's own fit tests, plus an explicit assert so a wider-than-mirror
+  value still crashes as DEV-20's refusal rather than truncating silently.
+  The driver itself stays ledgered (docs/TOOLING.md T-006, pinned acceptance
+  list), and `prim-fold.mlir` keeps its honest `REQUIRES: timbda-opt` skip
+  until the binary is real.

@@ -108,4 +108,25 @@ cc_test(
     deps = [":TimbdaDialect"],
 )
 
+# The executable canonicalizer pins (issues #4/#5, docs/probes/p533/): the
+# generated 23-pattern fold driven at i8/i64 with the kernel `prim_total`
+# table as the verdict authority.  The lane's test list and status file
+# (tools/build/bazel-lane.sh) name this target alongside timbda_dialect_test.
+cc_test(
+    name = "timbda_canonicalization_test",
+    srcs = ["timbda_canonicalization_test.cpp"],
+    deps = [
+        ":TimbdaCanonicalization",
+        ":TimbdaDialect",
+        "@llvm-project//mlir:FuncDialect",
+        "@llvm-project//mlir:IR",
+        "@llvm-project//mlir:Parser",
+        "@llvm-project//mlir:Support",
+        # applyPatternsGreedily: the overlay target owning
+        # mlir/Transforms/GreedyPatternRewriteDriver.{h,cpp} (measured: the
+        # include fails without it).
+        "@llvm-project//mlir:TransformUtils",
+    ],
+)
+
 

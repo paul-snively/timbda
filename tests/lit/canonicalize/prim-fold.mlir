@@ -6,6 +6,13 @@
 // the exact module body and the folded output below are then pinned from the
 // corpus corner's evidence (tests/corpus), not invented here.
 //
+// Amendment 2026-12-16 (issue #4/#5 increment, docs/probes/p533/): the
+// executable-coverage gap this honest skip admits is now CLOSED at the
+// pattern-pipeline level by //dialect:timbda_canonicalization_test (14 pins,
+// kernel-table verdicts, run in the bazel-native-tests lane).  The driver
+// itself stays ledgered TOOLING T-006 with a pinned acceptance list; this file
+// stays skipped until the binary is real.
+//
 // REQUIRES: timbda-opt
 // RUN: %timbda_opt %s --canonicalize | FileCheck %s
 
