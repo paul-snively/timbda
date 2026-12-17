@@ -48,7 +48,7 @@ Definition soundness_manifest : list (string * string * string * list string) :=
   ; ("RewPromoteL", "PromoteL", "deferred", [])
   ; ("RewPromoteR", "PromoteR", "deferred", [])
   ; ("RewIterFail", "IterFail", "deferred", [])
-  ; ("RewIterChoice", "IterChoice", "deferred", [])
+  ; ("RewIterChoice", "IterChoice", "partial", ["RewSound_IterChoice"])
   ; ("RewIterIf", "IterIf", "deferred", [])
   ; ("RewIterAll", "IterAll", "deferred", [])
   ; ("RewIterFor", "IterFor", "deferred", [])

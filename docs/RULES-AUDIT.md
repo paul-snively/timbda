@@ -67,12 +67,14 @@ row (Timbda-0 implements Core Verse only); the § 2 records carry it.
 | `RewPromoteL` | PromoteL | 8 | **2** | 0 | **yes** (`R_PromoteL`, M0 close-out) | deferred | tier 2 by statement: `hp[v/x]` is restricted to the identity via `promote_hp_ok`; the general evolving-heap form is the M3/T1 obligation. Selected now (it is the row that closes a BetaL/BetaT `x = v`), so the C1 divergence is *reachable* from `head_redex`, not just latent |
 | `RewPromoteR` | PromoteR | 8 | **2** | 0 | **yes** (`R_PromoteR`, M0 close-out) | deferred | as PromoteL; kept separate because the paper rules out a swap rule (lines 425-428: `x = y` could loop) — the kernel tries the two directions as two independent matches for the same reason (`promote_dir`) |
 | `RewIterFail` | IterFail | 13 | 1 | 0 | no (M3) | deferred | **iter/choice corner (C4)**: context-hole matcher (CtxC walk) + an `iter_step`/`closeSlots` computation lemma |
-| `RewIterChoice` | IterChoice | 13 | 1 | 0 | no (M3) | deferred | C4, and its ctrees-side content *is* the bind/br2 interchange — § 4 |
+| `RewIterChoice` | IterChoice | 13 | 1 | 0 | no (M3) | **partial** (2026-12-17) | C4, and its ctrees-side content *is* the bind/br2 interchange — § 4.  Amended 2026-12-17: the interchange is proved (`Denotation.v` `Bind_Br2_Dist_E/W`, single-bind; `docs/probes/p534/` adds the double-bind `Bind_Br2_Dist2_E`), and `RewSound_IterChoice` discharges the juxtaposed row at `k = HC_Hole`, `slots = nil`.  Still deferred inside the row: general `slots` (`destruct (closeSlots rho slots)`; the None arm is the decision-3 stuck and needs ≈-level stuck plumbing) and the non-value left-prefix family (the pull-up shape, § 4).  Stays unselected: the guard `leftChoiceFreeC` is outside stock-DRR expressibility |
 | `RewIterIf` | IterIf | 13 | 1 | 0 | no (M3) | deferred | C4 |
 | `RewIterAll` | IterAll | 13 | 1 | 0 | no (M3) | deferred | C4 |
 | `RewIterFor` | IterFor | 13 | 1 | 0 | no (M3) | deferred | C4; its RHS also declares a `None` slot (C1 boundary) |
 
-**Count.**  15 discharged ctors + 2 partial schema ctors + 18 deferred ctors = 35.
+**Count.**  15 discharged ctors + 3 partial ctors + 17 deferred ctors = 35.  (The partial
+rows: the 2 SCHEMA rows at their 1-ary/2-ary arities, and since 2026-12-17 `RewIterChoice`
+at its proved `k = HC_Hole` / `slots = nil` instance — sec. 1 row, sec. 4 amendment.)
 VERSE-RULES § 7's "33 constructors" excludes the 2 SCHEMA records (its own § 3 note);
 reconciliation in § 2 below.
 
@@ -119,8 +121,12 @@ name, 7 are kernel-side records - `Gt2`/`IsInt2` (the total-guard variants of Fi
 rows `HpAlpha`/`LamAlpha`.  Those last two record side conditions of the kernel's renaming
 machinery rather than head rewrites: no dialect op stands for them (`pattern = "none"`,
 `selected = 0`, never fired), so the audit's DRR-coverage gate (sec. 5) demands a stock-DRR
-pattern for every discharged or partial ctor row *except* rows tagged `audit-only`, and
-lists the two there as kernel-side facts rather than as dialect rewrites.
+pattern for every discharged or partial ctor row *the lowering corpus fires* (`selected = 1`)
+*except* rows tagged `audit-only`, and lists the two there as kernel-side facts rather than
+as dialect rewrites.  (Scope note 2026-12-17, with IterChoice's partial status below: a row
+the corpus never fires owes no executable pattern yet - `RewIterChoice` went partial at its
+proved Coq instance while its guard `leftChoiceFreeC` sits outside stock-DRR expressibility;
+its lowering lane is the M3 pdll/T8 machinery, `pattern = "pdll"`, `selected = 0`.)
 
 ## 3. Deferral reason classes
 
@@ -165,7 +171,13 @@ lists the two there as kernel-side facts rather than as dialect rewrites.
   bigger `f`.
 * **C4 — iter/choice corner.**  IterFail/IterChoice/IterIf/IterAll/IterFor: the CtxC
   context-hole matcher and an `iter_step`/`closeSlots` computation lemma; IterChoice
-  additionally needs the bind/br2 interchange at `≈` (§ 4).
+  additionally needs the bind/br2 interchange at `≈` (§ 4).  Amended 2026-12-17: that
+  interchange — C4's named prerequisite — is proved (`Bind_Br2_Dist_{E,W}` in
+  `coq/Denotation.v`, plus the double-bind `Bind_Br2_Dist2_E` in `docs/probes/p534/`), and
+  `RewSound_IterChoice` discharges the IterChoice row at `k = HC_Hole`, `slots = nil`.
+  What remains under C4: IterFail/IterIf/IterAll/IterFor whole, the rest of the IterChoice
+  context family (general `slots`; non-value left prefixes keep the pull-up shape), and the
+  `iter_step`/`closeSlots` computation lemma on the general form.
 
 ## 4. T2 — branch algebra status
 
@@ -183,6 +195,26 @@ lists the two there as kernel-side facts rather than as dialect rewrites.
   the up-to-bind machinery (`bind_chain_gen`, WBisim.v:574) but *no* bind/br2
   distributivity lemma (grep over `theories/` is empty).  The up-to-bind coinduction is
   the known route; the corner is tracked, not believed impossible.
+  *Amendment (2026-12-17, probe `docs/probes/p534/` + `coq/Denotation.v`): the corner is
+  now stated and proved, and the "known route" is superseded.*  The interchange
+  `br2 t u >>= k ≅ br2 (t >>= k) (u >>= k)` is `Bind_Br2_Dist_E` (`Bind_Br2_Dist_W` at `≈`)
+  in `coq/Denotation.v`; the `~`-level raw-transitions proof (`trans_bind_inv` +
+  `trans_br21/22` + lag closure) stands recorded in the probe.  The old note's measurement
+  STANDS — at `equ` the branch2 children are extensionally but not syntactically equal, so
+  plain `reflexivity` cannot close — but its consequence was wrong: the equ gfp itself
+  closes the gap (`coinduction S CIH; constructor` leaves the pointwise obligation over the
+  bool variable; `destruct` makes the children syntactically equal; chain reflexivity
+  finishes).  No `bind_chain_gen`/up-to-bind machinery is needed for this law.  The
+  right bind-chain (double-bind) form `br2 t u >>= k >>= l ≅ br2 (t >>= k >>= l)
+  (u >>= k >>= l)` — the shape the juxtaposed SeqR/EqR rows actually present after
+  `kernel_cbn` — is proved the same way (`Bind_Br2_Dist2_E`, probe; measured: it closes both
+  rows with a single `apply`, while re-bracketing the candidates BY REWRITE hits
+  `setoid_rewrite ... UNDEFINED EVARS` under the branch2 binder — a rewriting-machinery
+  wall, since bypassed; superseding the increment's first mid-session note that had recorded
+  HC_EqR as a measured-failing row).  Still open in the corner: the OUTER pull-up law
+  `X >>= (fun v => br2 (a v) (b v)) ≈ br2 (X >>= a) (X >>= b)` for a non-value left prefix
+  (`Glob` witness stays open with naive wbisim coinduction stalling on lag pairs; candidate
+  repair `bind_chain_gen`), and the general-`slots` None arm (decision-3 stuck at `≈`).
 * **Conflict recorded (2026-11-25, issue #1).**  The corner above has a stated form, and it
   conflicts with T2 as PLAN § 3 words it.  With `Br2_Commut_W`/`Br2_Idem_W` discharged and
   unrestricted (§ 4 above) and the ordered Fig. 13 transcription of VERSE-RULES § 3.4,
@@ -286,7 +318,8 @@ coverage claim (docs/PLAN.md § 5: every paper rule ⇒ a record + an MLIR patte
 ctor).  Beyond the five items below it also checks: the 72-row arithmetic and the 3
 `TimbdaExtern` records; the audit-row categories 18 matching / 4 essential / 10
 verification / 3 open-lambda / 2 kernel-adjacent, with no row left un-categorized; the
-15/2/18 discharged/partial/deferred split; the generated-file provenance of all three
+15/3/17 discharged/partial/deferred split (sec. 2 count; partial since 2026-12-17 includes
+the IterChoice instance row); the generated-file provenance of all three
 tblgen-rocq artifacts (sec. 1b/1c: every generated ctor == its record's coq* fields
 re-rendered, the AstGroup defs == the generated `RuleID` block, RuleIDs == distinct
 kernelTags, `selected_rows` == the records' `rank` order, manifest == record
@@ -298,7 +331,9 @@ generated pdll lit skeletons (sec. 5: one FileCheck file per DRR ctor row in
 `checks.bazel-native-tests` sha256-binds to the attested bazel run); the
 status column as *evidence* rather than assertion — `discharged` ⇔ a `RewSound_<rule>`
 lemma in `coq/Denotation.v` (the 2 SCHEMA rows at their 1-ary and 2-ary arities),
-`partial` ⇔ those lemma pairs, `deferred` ⇔ no lemma, no orphan lemma — plus zero
+`partial` ⇔ a kernel lemma at the row's used instantiations only (the SCHEMA lemma pairs;
+since 2026-12-17 also IterChoice's single `k = HC_Hole` / `slots = nil` instance lemma —
+count-consistent at 1 or 2 lemmas), `deferred` ⇔ no lemma, no orphan lemma — plus zero
 `Admitted` and no `Axiom`/`Parameter`/`Hypothesis`/`Conjecture` declaration anywhere in
 `coq/`; and the 23 `pattern = "drr"` ctor rows against `dialect/TimbdaPatterns.td` defs
 and the generated `populateWithGenerated`, 23 each with identical names.

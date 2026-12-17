@@ -47,9 +47,10 @@
      for every closed e and fuel >= the normalizing budget,
         denote (norm fuel e) fuel  ~=  denote e fuel
    - i.e. the strategy terminates to the same candidate tree.  It follows
-   compositionally from the RewSound_* lemma family (15 discharged now, 20
-   deferred) plus a fuel-transfer side condition; the alpha rows never fire so
-   they need no soundness input at all. *)
+   compositionally from the RewSound_* lemma family (15 discharged rows + 3 partial
+   rows at their measured instances - IterChoice joined 2026-12-17 at k = HC_Hole /
+   slots = nil - 17 deferred) plus a fuel-transfer side condition; the alpha rows never
+   fire so they need no soundness input at all. *)
 
 From Stdlib Require Import ZArith Bool List.
 Require Import Timbda.Syntax Timbda.Rewriting Timbda.Semantics Timbda.RuleAst.

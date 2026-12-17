@@ -241,16 +241,19 @@ Inductive Rew : Expr -> Expr -> Type :=
 | RewIterChoice : forall (ic : IterComb) (slots : list (Ty * option Val)) (k :
     CtxC) (e1 e2 e : Expr),
     leftChoiceFreeC k = true ->
-    Rew (Iter ic (Block slots (fillC k (Choice e1 e2))) e) (Iter ic (Block
-        slots (fillC k (Block nil e1))) (Iter ic (Block slots (fillC k (Block
-        nil e2))) e))
+    Rew (Iter ic (Block slots (fillC k (Choice e1 e2))) e) (Choice (Iter ic
+        (Block slots (fillC k (Block nil e1))) e) (Iter ic (Block slots (fillC
+        k (Block nil e2))) e))
     (* audit: IterChoice | fig:13 | tier:1 | iter(ic){B[C[b1 b2]]}{e} ->
-        iter(ic){B[C[block{b1}]]}{iter(ic){B[C[block{b2}]]}{e}} if
-        leftChoiceFree(C); the figure prints the inner continuation as `e3`
-        (line 517-518) — read as the shared continuation `e`, as transcribed
-        in VERSE-RULES 3.4; kernel Choice = select, `block{b}` = Block nil;
-        the ctrees-side soundness of this rule IS the bind/br2 interchange
-        (Denotation.v) *)
+        {iter(ic){B[C[block{b1}]]}{e}} | {iter(ic){B[C[block{b2}]]}{e}} if
+        leftChoiceFree(C): printed CHOICE juxtaposes the two recursive iters
+        (lines 517-518, each candidate forks the shared continuation e), dated
+        amendment 2026-11-27 per probe p532 - the M0-era nested transcription
+        was a misread; kernel Choice = select, `block{b}` = Block nil; the
+        ctrees-side soundness of this rule IS the bind/br2 interchange -
+        proved 2026-12-17 (Denotation.v Bind_Br2_Dist_E/W; probe
+        docs/probes/p534/), with the RewSound_IterChoice row discharged at k =
+        HC_Hole, slots = nil *)
 | RewIterIf : forall (slots : list (Ty * option Val)) (e1 e2 : Expr),
     Rew (Iter IIf (Block slots (Ret (VDelay e1))) e2) (Block nil (Block slots
         e1))

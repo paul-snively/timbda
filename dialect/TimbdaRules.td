@@ -824,8 +824,8 @@ def IterChoiceRecord : TimbdaRuleRecord {
   let semClass = "eval";
   let semName = "iter-choice";
   let lhs = "iter(ic){B[C[b1 b2]]}{e}";
-  let rhs = "iter(ic){B[C[block{b1}]]}{iter(ic){B[C[block{b2}]]}{e}}";
-  let status = "deferred";
+  let rhs = "{iter(ic){B[C[block{b1}]]}{e}} | {iter(ic){B[C[block{b2}]]}{e}}";
+  let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "or"];
   let tags = ["deferral:C4", "never-fired:M3",
@@ -834,9 +834,14 @@ def IterChoiceRecord : TimbdaRuleRecord {
   let coqForall = "(ic : IterComb) (slots : list (Ty * option Val)) (k : CtxC) (e1 e2 e : Expr)";
   let coqHyps = ["leftChoiceFreeC k = true"];
   let coqLhs = "(Iter ic (Block slots (fillC k (Choice e1 e2))) e)";
-  let coqRhs = "(Iter ic (Block slots (fillC k (Block nil e1))) (Iter ic (Block slots (fillC k (Block nil e2))) e))";
-  let papForm = "iter(ic){B[C[b1 b2]]}{e} -> iter(ic){B[C[block{b1}]]}{iter(ic){B[C[block{b2}]]}{e}} if leftChoiceFree(C); the figure prints the inner continuation as `e3` (line 517-518) — read as the shared continuation `e`, as transcribed in VERSE-RULES 3.4; kernel Choice = select, `block{b}` = Block nil; the ctrees-side soundness of this rule IS the bind/br2 interchange (Denotation.v)";
-
+  let coqRhs = "(Choice (Iter ic (Block slots (fillC k (Block nil e1))) e) (Iter ic (Block slots (fillC k (Block nil e2))) e))";
+  let papForm = "iter(ic){B[C[b1 b2]]}{e} -> {iter(ic){B[C[block{b1}]]}{e}} | {iter(ic){B[C[block{b2}]]}{e}} if leftChoiceFree(C): printed CHOICE juxtaposes the two recursive iters (lines 517-518, each candidate forks the shared continuation e), dated amendment 2026-11-27 per probe p532 - the M0-era nested transcription was a misread; kernel Choice = select, `block{b}` = Block nil; the ctrees-side soundness of this rule IS the bind/br2 interchange - proved 2026-12-17 (Denotation.v Bind_Br2_Dist_E/W; probe docs/probes/p534/), with the RewSound_IterChoice row discharged at k = HC_Hole, slots = nil";
+  // status partial (2026-12-17): the instance row at k = HC_Hole, slots = nil is
+  // discharged; the context family (non-value left prefixes: pull-up wall;
+  // HC_EqR: tactic machinery wall) and general slots (None-arm stuck plumbing)
+  // stay deferred.  The guard leftChoiceFreeC is outside stock-DRR
+  // expressibility, so the lowering lane stays pdll/M3 (selected = 0).
+  let soundLemmas = ["RewSound_IterChoice"];
 }
 def IterIfRecord : TimbdaRuleRecord {
   let ctor = "RewIterIf";
@@ -1505,8 +1510,10 @@ def Extern_dcont_yieldRecord : TimbdaExternRecord {
 
 // ---------------------------------------------------------------------------
 // Audit summary (the arithmetic the rules-audit tool must reproduce):
-// 72 = 35 ctor rows (15 discharged + 2 partial + 18 deferred) + 37 audit
-// records (18 match + 4 essential + 10 verify + 3 olam + 2 kernel-adjacent);
+// 72 = 35 ctor rows (15 discharged + 3 partial + 17 deferred; the partial
+// rows are the 2 SCHEMA arities and, since 2026-12-17, IterChoice's proved
+// instance row) + 37 audit records (18 match + 4 essential + 10 verify + 3
+// olam + 2 kernel-adjacent);
 // 27 RuleID tags = 19 selected_rows + 8 never-fired; selected ctors = 26
 // (19 tags standing in for 26 ctor rows: 8 share R_Prim, 1 is R_PrimFail);
 // 33 named ctors = 26 paper + 7 kernel-extension rows (tag below).
@@ -1516,8 +1523,8 @@ def TimbdaAuditSummary {
   int totalRecords = 72;
   int ctorRows = 35;
   int dischargedCtors = 15;
-  int partialCtors = 2;
-  int deferredCtors = 18;
+  int partialCtors = 3;
+  int deferredCtors = 17;
   int auditRecordRows = 37;
   int matchRows = 18;
   int essentialRows = 4;

@@ -360,10 +360,13 @@ def main():
         st = str(r.get("status", "?"))
         assert st in counts, f"{c}: status {st}"
         counts[st] += 1
-        want = 1 if st == "discharged" else 2 if st == "partial" else 0
-        assert len(lemmas_by_ctor[c]) == want, \
-            f"{c}: status {st} expects {want} RewSound lemma(s), kernel has {lemmas_by_ctor[c]}"
-    assert counts == {"discharged": 15, "partial": 2, "deferred": 18}, counts
+        # partial = discharged at the kernel's used instantiations only:
+        # 2 arity lemmas (SCHEMA rows) or 1 instance lemma (IterChoice,
+        # 2026-12-17).
+        allowed = {1} if st == "discharged" else {1, 2} if st == "partial" else {0}
+        assert len(lemmas_by_ctor[c]) in allowed, \
+            f"{c}: status {st} expects {sorted(allowed)} RewSound lemma(s), kernel has {lemmas_by_ctor[c]}"
+    assert counts == {"discharged": 15, "partial": 3, "deferred": 17}, counts
 
     # RuleID block roundtrip: re-render the block from the parsed groups and
     # compare whitespace-normalized against the kernel-side source; once the
@@ -392,7 +395,8 @@ def main():
     print(f"eval-AST ({ast_src_name}): {len(rule_ids)} RuleIDs in {len(ast_groups)} groups "
           f"({', '.join(ast_group_name(c) for c, _ in ast_groups)}); "
           f"selected_rows = rank order ({len(selected_coq)}); "
-          f"lemmas {len(lemma_suffixes)} = 15 discharged + 2x2 partial")
+          f"lemmas {len(lemma_suffixes)} = 15 discharged + 2x2 partial schema "
+          f"+ 1 partial instance (IterChoice)")
 
     if not apply:
         print("dry run; pass --apply to rewrite dialect/TimbdaRules.td")

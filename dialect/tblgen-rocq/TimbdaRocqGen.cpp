@@ -580,8 +580,12 @@ static int genChecker(StringRef TDFile, StringRef OutFile) {
   for (const auto &KV : Ctors) {
     const RocqCtor &C = KV.second;
     unsigned N = C.SoundLemmas.size();
+    // "partial" = discharged at the kernel's used instantiations only.  The
+    // two shapes measured so far: the SCHEMA rows carry their two arity
+    // lemmas; a named row discharged at one measured context/slot instance
+    // (IterChoice at k = HC_Hole, slots = nil, 2026-12-17) carries one.
     bool ok = (C.Status == "discharged" && N == 1) ||
-              (C.Status == "partial" && N == 2) ||
+              (C.Status == "partial" && (N == 1 || N == 2)) ||
               (C.Status == "deferred" && N == 0);
     if (!ok) {
       errs() << ProgramName << ": ctor " << C.Name << " status '" << C.Status

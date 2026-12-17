@@ -1482,6 +1482,60 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         this increment.  `p533_cxx.cpp` stays the defect record at `a6532be0`; the
         in-repo cc_test supersedes it as the live executable check.
 
+25. (2026-12-17) **M3's first iter-row increment (probe docs/probes/p534/): the
+    juxtaposed soundness statements compile, and the bind/br2 corner the M0-era note
+    flagged for "up-to-bind coinduction" turns out to be a rewriting-machinery wall on
+    the right-context rows - closed kernel-side by apply-based interchange lemmas.**
+    Eliminations against measured facts:
+    (a) The interchange `br2 t u >>= k ≅ br2 (t >>= k) (u >>= k)` proved on all three
+        planes: raw transitions at `~`; at `≅` by ORDINARY equ coinduction (`coinduction
+        S CIH; constructor; intros x; destruct x; cbn; reflexivity`) - SUPERSEDING the
+        Denotation.v corner note's "needs ctrees' up-to-bind coinduction" claim: the note
+        correctly measured that reflexivity cannot close the funext gap under the bool
+        binder, but the equ gfp closes it; at `≈` by transport (`equ_wbisim_subrelation`).
+        `Bind_Br2_Dist_E`/`Bind_Br2_Dist_W` land in Denotation.v; the axiom cost is the
+        single `Eqdep.Eq_rect_eq.eq_rect_eq` the kernel already carried.
+    (b) The DOUBLE-BIND form `br2 t u >>= k >>= l ≅ br2 (t >>= k >>= l) (u >>= k >>= l)`
+        (`Bind_Br2_Dist2_E`, kept probe-side this increment) is the shape the juxtaposed
+        RIGHT-context rows present after denE-normalization: a single `apply` discharges
+        `k = HC_SeqR` and `k = HC_EqR` (fuel `S^4 f`/`S^5 f`, `e1`/`e2` fuel-aligned).
+        The earlier "HC_EqR wall" (`setoid_rewrite bind_bind` -> UNDEFINED EVARS under the
+        branch2 binder; plain `rewrite` finds no subterm there) was the REWRITING route's
+        wall, not the row's: the pinned ctrees carries no br2 congruence at equ/≈ (Search:
+        the `~`-algebra only), so no in-goal rewrite under a branch2 child works for ANY
+        lemma - ≈-carrying ones included (c29) - and `apply`-based lemmas are the route.
+    (c) Kernel landing: `RewSound_IterChoice` (hole row, `slots = nil`, fuel `S^3 f`/
+        `S^4 f` measured) in Denotation.v.  Dialect IterChoice status `deferred` ->
+        `partial` with `soundLemmas = ["RewSound_IterChoice"]`; the audit vocabulary gains
+        the `partial` semantics (kernel lemma proven at the row's USED instantiations only;
+        lemma count allowed {1,2}, enforced in tblgen-rocq, rules-audit, rules-coqctor) and
+        the counts move to 15 discharged / 3 partial / 17 deferred.  DRR-obligation scope
+        made explicit (RULES-AUDIT § 2): discharged/partial rows owe a stock-DRR pattern
+        only if the lowering corpus fires them (`selected = 1`) or they lack the audit-only
+        tag - IterChoice is exempt by scope (selected 0; its `leftChoiceFreeC` guard is
+        outside the DRR-expressible pattern language, recorded as an observation).  The
+        bazel-lane source-hash pin re-issued for the edited `TimbdaRules.td` (gate caught
+        the stale pin, regenerate flow green); the DRR evidence `TimbdaCanonicalization.
+        cpp.inc` stayed byte-identical, confirming the `.td` edit moved audit metadata
+        only, not the pattern surface.
+    (d) Walls recorded honestly (stated with `Abort`, nothing claimed): the VALUE-prefix
+        left rows (`k = HC_SeqL/HC_EqL` with `c2`) flatten their LHS to the hole-row shape
+        by ROOT rewrites in the measured order `probe_cbn; cbn [c2]; rewrite bind_bind;
+        rewrite bind_sret_l` (reverse order is a no-op - c27), but the candidates re-run
+        the prefix per branch with DIFFERENT continuations inside the branch2 children - a
+        congruence wall.  The `Glob`-prefix row is the pull-up shape `X >>= (fun v => br2
+        (a v) (b v)) ≈ br2 (X >>= a) (X >>= b)` with no peel at all; naive wbisim
+        coinduction stalls on lag pairs.  General `slots`: Some arm closes, None arm is
+        true at ≈ but FALSE at ≅ (Br head vs value head).  The corner (RULES-AUDIT § 4)
+        stays open with candidate repair `bind_chain_gen` (WBisim.v:574 / SBisim.v:432).
+    (e) Machine discipline: the blind `setoid_rewrite bind_sret_l` peel was killed at 75
+        CPU-minutes / 3.7 GB (c21); the bounded rerun returns `Error: Timeout!` (c25,
+        `Timeout 300`).  After that, wall probes were single-shot or Timeout-bounded with
+        `Show` checkpoints - and the ordered peels (c30) showed the LHS half was closable
+        all along.  M3 DoD (i)'s first iter-row landing stands; kernel-side iter work is
+        unblocked; Q-001/Q-002 (docs/VERSE-QUESTIONS.md) remain owed by the Verse side
+        before M3 lowering claims complete.
+
 ## 9. Known reference anchors
 
 - Verse papers: simon.peytonjones.org/oplss-26/ ; OPLSS authoritative lecture PDFs at

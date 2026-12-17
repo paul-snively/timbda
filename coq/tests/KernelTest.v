@@ -151,7 +151,7 @@ Example ctor_IterFail  : Rew (Iter IAll (Block nil Fail) Fail) Fail :=
   @RewIterFail IAll nil HC_Hole Fail.
 Example ctor_IterChoice :
   Rew (Iter IAll (Block nil (Choice Fail Fail)) Fail)
-      (Iter IAll (Block nil (Block nil Fail))
+      (Choice (Iter IAll (Block nil (Block nil Fail)) Fail)
               (Iter IAll (Block nil (Block nil Fail)) Fail)) :=
   @RewIterChoice IAll nil HC_Hole Fail Fail Fail
     ltac:(cbv; reflexivity).
@@ -668,8 +668,9 @@ Print Assumptions RewSound_BetaT0.
 Print Assumptions RewSound_HpAlpha.
 Print Assumptions RewSound_LamAlpha.
 Print Assumptions Br2_Commut_W.
-(* Bind_Br2_Dist (the bind/br2 interchange IterChoice leans on) is deferred to
-   M3 - see the note at the end of Denotation.v - so it is not audited here. *)
+Print Assumptions Bind_Br2_Dist_E.
+Print Assumptions Bind_Br2_Dist_W.
+Print Assumptions RewSound_IterChoice.
 Print Assumptions RewSound_Prim1.
 Print Assumptions RewSound_Prim2.
 Print Assumptions RewSound_PrimFail1.

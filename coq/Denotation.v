@@ -32,11 +32,13 @@
      function arm.
 
    Discharged here (15 named ctors + the two schema ctors at the arities the kernel
-   uses, plus the T2 choice/branch algebra):
+   uses, plus the T2 choice/branch algebra; partial at its measured instance: IterChoice):
      EqK1 EqK2 EqTup2 EqFail Add Gt1 Gt2 IsInt1 IsInt2 Cons DotDot
      Prim1 Prim2 PrimFail1 PrimFail2 Seq BetaT0 HpAlpha LamAlpha
-     Denote_Choice, Br2_{Commut,Assoc,Idem,StuckL}_W
-   Deferred to M3/T1 (18 ctors + the 2 schema generalizations), recorded per ctor in
+     Denote_Choice, Br2_{Commut,Assoc,Idem,StuckL}_W, Bind_Br2_Dist_{E,W},
+     IterChoice (RewSound_IterChoice at k = HC_Hole, slots = nil, 2026-12-17 -
+     the bind/br2 interchange it leans on is proved just above it)
+   Deferred to M3/T1 (17 ctors + the 2 schema generalizations), recorded per ctor in
    docs/RULES-AUDIT.md sections 1-3, with the reason class:
      evolving-heap (kernel decision 3 makes a `None`-slot block SStuck, so the
      LHS/RHS denotations genuinely differ until block-slot semantics exists):
@@ -47,8 +49,13 @@
        EqTup1, Prim_n-ary, PrimFail_n-ary
      fuel rebudgeting (needs a fuel-monotonicity lemma):  Norm1 Norm2 Norm3
        Norm4 Norm5
-     iter/choice corner (needs closeSlots composition + the bind/br2
-     interchange at ≈):  IterFail IterChoice IterIf IterAll IterFor
+     iter/choice corner (CtxC context-hole matcher + an iter_step/closeSlots
+     computation lemma):  IterFail IterIf IterAll IterFor.  IterChoice
+     discharged 2026-12-17 at k = HC_Hole/slots = nil (the bind/br2
+     interchange at ≈ - its named prerequisite - is proved as
+     Bind_Br2_Dist_{E,W}); the rest of the IterChoice context family is
+     measured with its boundary in docs/probes/p534/ (see the note at the
+     lemma).
 
    No axioms are introduced by this file: every Lemma below is proved.  The
    deferred rows carry no statement yet (a false statement would be worse than
@@ -102,13 +109,13 @@ Ltac kernel_cbn :=
   cbn [denE denE_tup apply_c iter_step closeSlots closeV closeE
        prim_app prim_total prim_sres unify_top unify_seq sret
        root_of root_eqb no_eq_rule_pair is_lit_val is_int_val lit_eqb
-       walkSlotsV anySlotsV negb andb rev app length].
+       walkSlotsV anySlotsV negb andb rev app length fillC].
 
 Ltac kernel_cbn_foldprim :=
   cbn [denE denE_tup apply_c iter_step closeSlots closeV closeE
        prim_app prim_sres unify_top unify_seq sret
        root_of root_eqb no_eq_rule_pair is_lit_val is_int_val lit_eqb
-       walkSlotsV anySlotsV negb andb rev app length].
+       walkSlotsV anySlotsV negb andb rev app length fillC].
 
 (* Full normalization: prim_total is unfolded as well.
 
@@ -370,17 +377,74 @@ Lemma Br2_StuckL_W : forall (t : ctree void1 B2 SResult),
   br2 Stuck t ≈ t.
 Proof. intros. apply sbisim_wbisim_subrelation. apply br2_stuck_l. Qed.
 
-(* Deferred corner (IterChoice's "the ctrees-side soundness of this rule IS the
-   bind/br2 interchange", Rewriting.v line 455):  at the `equ` level the two
-   sides normalize to `br branch2 (fun b => bind (if b then p else q) k)` and
-   `br branch2 (fun b => if b then bind p k else bind q k)`, whose lambda bodies
-   are extensionally but not syntactically equal, so `reflexivity` cannot close
-   them and the ≈-level route needs ctrees' up-to-bind coinduction
-   (`bind_chain_gen`, WBisim.v line 574).  Recorded as the iter/choice corner in
-   docs/RULES-AUDIT.md; no statement is claimed here. *)
+(* iter/choice corner (IterChoice's "the ctrees-side soundness of this rule IS the
+   bind/br2 interchange", RewRules.v line 252): SUPERSEDED 2026-12-17 by
+   docs/probes/p534/.  The old note measured correctly that at the `equ` level
+   the two sides normalize to `br branch2 (fun b => bind (if b then p else q) k)`
+   and `br branch2 (fun b => if b then bind p k else bind q k)`, whose lambda
+   bodies are extensionally but not syntactically equal, so `reflexivity`
+   cannot close them - but the equ gfp closes the gap itself: `coinduction S CIH`
+   + `constructor` leaves the pointwise obligation over the bool variable,
+   `destruct` makes both halves syntactically equal, and chain reflexivity
+   (Equivalence_et/refl_t, Equ.v:221) finishes.  The "up-to-bind coinduction"
+   route is not needed (docs/RULES-AUDIT.md § 4 dated amendment; the `~`-level
+   raw-transitions proof stands recorded in the probe). *)
+
+Lemma Bind_Br2_Dist_E : forall (X : Type) (t u : ctree void1 B2 X) (k : X -> ctree void1 B2 X),
+  br2 t u >>= k ≅ br2 (t >>= k) (u >>= k).
+Proof.
+  intros X t u k.
+  unfold br2. rewrite bind_br. cbn.
+  coinduction S CIH.
+  constructor; intros x; destruct x; cbn; reflexivity.
+Qed.
+
+Lemma Bind_Br2_Dist_W : forall (X : Type) (t u : ctree void1 B2 X) (k : X -> ctree void1 B2 X),
+  br2 t u >>= k ≈ br2 (t >>= k) (u >>= k).
+Proof. intros. apply equ_wbisim_subrelation. apply Bind_Br2_Dist_E. Qed.
+
+(* RewIterChoice's soundness row at k = HC_Hole (`fillC HC_Hole e = e`),
+   slots = nil, fuel per row S^3 f / S^4 f: the juxtaposed RHS consumes
+   EXACTLY the one extra Choice layer and its iter continuations land at the
+   same fuel index (measured: probe p534; c13 transcript).  After kernel_cbn
+   the LHS is `br2 (denE rho e1 f) (denE rho e2 f) >>= K` and the RHS
+   `br2 (denE rho e1 f >>= K) (denE rho e2 f >>= K)` with K identical on both
+   sides - Bind_Br2_Dist_E verbatim.
+   The rest of the iter-row family stays with the corner (measured boundary in
+   probe p534): the RIGHT bind-chain contexts - whose kernel_cbn-normalized shape
+   is the double-bind `br2 t u >>= k >>= l` - close with the double-bind form of
+   the interchange, `Bind_Br2_Dist2_E` (proved in the probe by the same direct
+   equ coinduction; a single `apply` discharges each row - HC_SeqR and HC_EqR
+   proved, probe p534 (4b)/(4c)).  Re-bracketing the candidates BY REWRITE was
+   measured failing (`setoid_rewrite bind_bind` -> UNDEFINED EVARS under the
+   branch2 binder, and plain `rewrite` finds no subterm there): a rewriting-
+   machinery wall, recorded and bypassed, not a disproof.  LEFT contexts with a
+   VALUE prefix flatten their LHS to the hole-row shape by ROOT rewrites (`cbn
+   [c2]` then `rewrite bind_bind; rewrite bind_sret_l`, probe p534 (4d)), but
+   the CANDIDATE side re-runs the prefix per candidate with different
+   continuations, inside the branch2 children where no rewrite reaches: a
+   congruence wall (c25/c26/c28/c30 transcripts in the probe README) - those
+   rows join the pull-up corner.  Non-value prefixes lack even the peel (open
+   wall, candidate repair `bind_chain_gen`), and general `slots` needs
+   `destruct (closeSlots rho slots)` with ≈-level stuck plumbing on the None arm
+   (the Some arm closes as stated here). *)
+Lemma RewSound_IterChoice : forall (ic : IterComb) (rho : env) (e1 e2 e : Expr) (f : nat),
+  denE rho (Iter ic (Block nil (fillC HC_Hole (Choice e1 e2))) e) (S (S (S f)))
+  ≈ denE rho (Choice (Iter ic (Block nil (fillC HC_Hole (Block nil e1))) e)
+                     (Iter ic (Block nil (fillC HC_Hole (Block nil e2))) e))
+       (S (S (S (S f)))).
+Proof.
+  intros ic rho e1 e2 e f.
+  apply equ_wbisim_subrelation.
+  kernel_cbn.
+  apply Bind_Br2_Dist_E.
+Qed.
 
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
 Print Assumptions RewSound_EqK2.
 Print Assumptions RewSound_Prim2.
+Print Assumptions Bind_Br2_Dist_E.
+Print Assumptions Bind_Br2_Dist_W.
+Print Assumptions RewSound_IterChoice.
