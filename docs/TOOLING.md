@@ -195,3 +195,41 @@ T-001's DECLINED): the driver is scheduled work with a pinned acceptance list.
 
 **Status 2026-12-16: SCHEDULED** - ruled into M3 lane work with the acceptance list above as its
 contract (PLAN decision 23 (d); M3 item text carries it).
+
+**Status 2026-12-17: LANDED** - acceptance items (a)/(c) discharged as written; item (b) discharged
+with a runner-placement amendment, eliminated against the two-graph contract:
+
+* (a) `dialect/timbda_opt.cpp` + cc_binary `//dialect:timbda_opt`: a minimal timbda-aware driver -
+  the timbda dialect + `func` registered, pipeline surface exactly `--canonicalize` (the whole 23-
+  pattern generated set, greedy driver to fixpoint), parse-and-verify before the pipeline, hard
+  refusal of unregistered dialects.  Deliberately NOT an mlir-opt clone (no `registerAllPasses`/
+  `registerAllDialects` - measured against the pinned `MlirOptMain.cpp`/`mlir-opt.cpp`: mlir-opt's
+  catch-all flag surface IS that global-registration machinery, which a dialect-owned tool should
+  not import).
+* (c) The 14 unit pins re-expressed as lit functions with FileCheck verdicts in
+  `tests/lit/canonicalize/prim-fold.mlir`: verdicts re-expressed from the kernel table (unit-lane
+  authority, incl. the gate-pinned Coq floor-div quadrants), print spellings observed from the
+  driver itself (signed decimal at this pin; the operand literals vanish with the fold - `Pure`-
+  chain erasure again), each section pinned `CHECK-LABEL`/value/`timbda.glob`/`timbda.app`/`return`
+  + `CHECK-NOT: timbda.prim`.  The M2-era "pinned from evidence, not invented" TODO is discharged.
+* (b) AMENDED runner (the honest shape, recorded here rather than drifted into): acceptance said
+  "the gate lane sets TIMBDA_OPT and the lit file's REQUIRES stops skipping".  Measured cost of the
+  literal reading: the binary lives on the bazel side; a nix-side `timbda-opt` would mean nix
+  compiling the dialect against its own LLVM vintage (23.1.2 vs the hermetic 23.1.0 pin) - nix
+  building the very artifact decision 9 says nix only consumes, and a second compiler pass nobody
+  attests.  Committing a ~100 MB statically-linked MLIR binary into the tree so llvm-lit could find
+  it was REFUSED (repo hygiene; the status-hash binding would not fix it either).  ACCEPTED: the
+  RUN line executes hermetically in the bazel lane via `//dialect:canonicalize_lit_test`
+  (sh_test: `timbda_opt` + `@llvm-project//llvm:FileCheck` + the lit file as data); the result
+  lands in `bazel-lane-status.txt`'s `test_summary`, which `checks.bazel-native-tests` now demands
+  line-by-line (anti-vacuity greps for both pin lanes + target set) and sha256-binds to the tree
+  (the lit file and the test script joined the status hash block).  In
+  `checks.dialect-lit-tests` the `REQUIRES: timbda-opt` skip stands - honest, and now a pointer to
+  where the same verdicts actually run.
+* Walls measured on the way (all recorded at the code): bazel 9.3.2 removed the native `cc_binary`/
+  `sh_test` - explicit `load()`s added (`@rules_cc`, `@rules_shell` - the latter resolved from the
+  existing module graph, no MODULE.bazel change); glibc's `mathcalls.h` declares a function named
+  `canonicalize`, so the cl::opt variable is `runCanonicalize` while the flag stays `--canonicalize`;
+  `mlir::verifyModule` is gone at this pin (`mlir::verify(Operation*)` is the surface); file parsing
+  is strict - multiple top-level ops need an explicit `module {` anchor (first driver run refused
+  14 bare functions).

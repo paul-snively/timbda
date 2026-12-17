@@ -1,0 +1,6 @@
+# The canonicalize lit file is consumed as test data by
+# //dialect:canonicalize_lit_test (the bazel-side runner for its RUN line;
+# see the file header and docs/TOOLING.md T-006).
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["prim-fold.mlir"])

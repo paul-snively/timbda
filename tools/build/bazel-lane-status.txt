@@ -4,9 +4,9 @@ lane=timbda-bazel-native-tests
 bazel_version=bazel 9.3.2
 bazelversion_file=9.3.2
 llvm_bazel_dep=bazel_dep(name = "llvm", version = "0.8.23")
-build_targets=//dialect:timbda_dialect_test //dialect:timbda_canonicalization_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect
-build_completed=INFO: Build completed successfully, 6 total actions
-test_summary=//dialect:timbda_canonicalization_test                          (cached) PASSED in 0.0s;//dialect:timbda_dialect_test                                            PASSED in 0.1s
+build_targets=//dialect:timbda_dialect_test //dialect:timbda_canonicalization_test //dialect:canonicalize_lit_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect
+build_completed=INFO: Build completed successfully, 1 total action
+test_summary=//dialect:canonicalize_lit_test                                 (cached) PASSED in 0.0s;//dialect:timbda_canonicalization_test                          (cached) PASSED in 0.0s;//dialect:timbda_dialect_test                                   (cached) PASSED in 0.1s
 bazel_rc=0
 === source hashes ===
 97f26cc3d41fef8093be30dce5fc304fb20c05a03f5f7f2c3d5ac2e37dfaffc7  dialect/Timbda.td
@@ -17,9 +17,13 @@ de328558e7a682a1ac351fc56d09560dce78880e7f15c4e1dcb3a9f761d41dcb  dialect/Timbda
 61278af948a7274e15ee893270d68a4ca24f766d7ac19cc32269cc0094a461d8  dialect/TimbdaOps.cpp
 7251ca7aca9299b084f0c872f7cc3557ad43a68619156673f220015a8d3b417a  dialect/timbda_canonicalization_test.cpp
 e54e21bff72b103c564200976ab9a5e87f3ddcc7a105753560634710ea8b2e9b  dialect/timbda_dialect_test.cpp
+df016d2306853a9df3c0c22b0c3970a559a019c4f806f67466b86bc2c6e56fc2  dialect/timbda_opt.cpp
 3b227b08002b5aecd3b7a87608a0296d3dedc27ca43c5af98cbf462c4e761b26  dialect/TimbdaCanonicalization.h
 be3c3133c36d218b2e60634948f35e46234836d318bb099286ee9ba59f15a4d8  dialect/TimbdaDialect.h
-6c8deb1b9458a1d4bca6707424bda37e48434bec76c0334623c79aeb7570888c  dialect/BUILD.bazel
+cf43b04e822a260ee4ba20abbd6b85ebef66ec5736fbea30e00d4c3a10a9347e  dialect/canonicalize_lit_test.sh
+ed87350ad8a86da7549251a2cd34b6e8d26187ea0fdf49282a89771c4d54c811  dialect/BUILD.bazel
+3ab5a69ecc0d2736bfc329773f15a82aadafc5308f44755459a2dfe0ff818cdc  tests/lit/canonicalize/prim-fold.mlir
+37cf8abfea85d893ce525023206d71e829f945b11c14aacc1eaffc8c3123cb78  tests/lit/canonicalize/BUILD.bazel
 d503fd4f3fe5ccaf1190dc25f846e1fb1e0f32723700e2f796f6f8c8a1712900  MODULE.bazel
 37b91581227792bfaed8299a711fd947cbad8faa40855565f39b40d75da98543  MODULE.bazel.lock
 4d9dfd02f463b487bd0bff68cf9292b3626b31c81febb54e8911e493f64793d0  .bazelversion

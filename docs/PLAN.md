@@ -1,7 +1,7 @@
 # Timbda-0 Verified Compiler — Master Plan
 
 Status: plan settled; per-milestone DoDs + statuses recorded at § 5.0 (M-1/M0 closed, M1 closed,
-M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increments + M3 phrasing rulings, decisions 21-23).
+M2 closed 2026-11-27; M3 next). Last updated: 2026-12-17 (post-M2 hotfixes, M3 phrasing rulings, first M3 lane work; decisions 21-24).
 Authoritative recapitulation. Supporting decision records are also stored in Strata memory
 (tags: timbda, gallina-kernel, ctrees, certirocq, boost-context, nix, bazel, hermetic-llvm,
 compcert, clight, tbaa) — recall via /recall or find_solutions with tag "timbda".
@@ -1381,6 +1381,48 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
     the first iter row; the boundary conversion at external IR; Q-001/Q-002 answers before the
     M3 lowering claims are called complete.  M2 byte pins untouched by this ruling (Coq and
     dialect code unchanged; docs-only increment).
+
+24. (2026-12-17) **The `timbda-opt` driver lands (T-006 acceptance list, item (b) amended with
+    reasons): a minimal dialect-owned opt binary, and its lit pins run hermetically in the bazel
+    lane - the last honest-skip of the canonicalizer now has a real execution home.**  Eliminations
+    against measured facts:
+    (a) Driver shape.  A hand-rolled minimal driver (`dialect/timbda_opt.cpp`, cc_binary
+        `//dialect:timbda_opt`), not an mlir-opt clone: measured from the pinned `mlir-opt.cpp`/
+        `MlirOptMain.cpp`, mlir-opt's whole-tool flag surface is `registerAllPasses()` +
+        `registerAllDialects()` + the global PassRegistry pipeline parser - a timbda tool importing
+        that would accept any dialect and advertise every pass.  What the binary does instead:
+        register `timbda` + `func` only, parse-and-verify, run `--canonicalize` as exactly
+        `populateTimbdaCanonicalization` (the 23 generated DRR rewriters) under the greedy driver to
+        fixpoint, re-verify, print.  Unregistered dialect = parse error.  It exercises the same
+        driver the canonicalizer pass runs - the identical fold the unit lane attests.
+    (b) Lit-runner placement (the acceptance amendment).  The literal acceptance ("the gate lane
+        sets TIMBDA_OPT; the REQUIRES stops skipping") lives on the nix llvm-lit side; the binary
+        lives on the bazel side.  Two literal readings refused, both measured: nix-side compilation
+        of the dialect would make nix build the very artifact decision 9 says nix consumes only
+        prebuilt - against its own LLVM vintage (23.1.2 vs the hermetic 23.1.0 pin), an unattested
+        second compiler pass; committing a ~100 MB static MLIR binary for llvm-lit to find is repo
+        pollution the hash binding cannot launder.  ACCEPTED: `//dialect:canonicalize_lit_test`
+        (rules_shell sh_test; `timbda_opt` + `@llvm-project//llvm:FileCheck` + the lit file as
+        data - all hermetic-hermetic) executes prim-fold.mlir's RUN line inside `bazel-lane.sh`;
+        `checks.bazel-native-tests` now requires both pin lanes PASSED by name (anti-vacuity) and
+        the status hash block covers the lit file + the test script.  `checks.dialect-lit-tests`
+        keeps its `REQUIRES: timbda-opt` skip - the file's header now points at where the verdicts
+        actually run.
+    (c) The lit pins (acceptance (c): the 14 unit pins as FileCheck).  `tests/lit/canonicalize/
+        prim-fold.mlir` rewritten: 14 wrapped functions, verdicts re-expressed from the kernel
+        table (unit-lane authority; the Coq-pinned floor-div quadrants included), print spellings
+        OBSERVED from the driver (signed decimal at this pin; folded-away operand literals vanish -
+        the `Pure`-chain erasure measured in landing 2 is the driver's real behavior), each section
+        `CHECK-LABEL` + verdict op + `CHECK-NOT: timbda.prim`.  All 14 PASSED through the binary on
+        this build.  The M2-era "pinned from evidence, not invented" TODO is discharged.
+    (d) Walls measured (recorded at the code, all fixed in place): bazel 9.3.2 removed native
+        `cc_binary`/`sh_test` (explicit `load()`s; `rules_shell` resolved from the existing module
+        graph - MODULE.bazel untouched); glibc `mathcalls.h` declares `canonicalize` (variable
+        renamed `runCanonicalize`; the CLI flag stays `--canonicalize`); `verifyModule` gone at this
+        pin (`mlir::verify`); strict file anchor - 14 top-level funcs need an explicit `module {`.
+    Net: the T-006 ledger entry is closed as LANDED; the dialect-side gate blind spot that let
+    #4/#5 through (decision 22) now has three attested execution layers - unit test, driver+lit in
+    the bazel lane, and the hash-bound status consumed by the nix gate.
 
 22. (2026-12-16) **Dialect-side hotfix increment for issues #4/#5 (measured by probe
     docs/probes/p533/): the Z mirror reads SIGNED, the Geq/Leq arms are direct

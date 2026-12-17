@@ -35,7 +35,11 @@ OUT="tools/build/bazel-lane-status.txt"
 LOG="$(mktemp)"
 
 # The M1 lane target set (decision 9 item 4): generated rewriters, the
-# canonicalization TU, the dialect ops library, and its test.
+# canonicalization TU, the dialect ops library, and its test.  Extended
+# 2026-12-16 by the executable canonicalizer pins (issue #4/#5 increment) and
+# 2026-12-17 by the timbda-opt driver + its lit pins (T-006 acceptance b+c:
+# canonicalize_lit_test runs prim-fold.mlir's RUN line with the hermetic
+# driver and FileCheck - the result reaches the gate through this status).
 #
 # Memory discipline (2026-11-27, decision 20 run): this host may carry a large
 # resident workload, so the lane can run under an explicit parallelism cap
@@ -49,6 +53,7 @@ if [ -n "${TIMBDA_BAZEL_JOBS:-}" ]; then BAZEL_MEM_FLAGS="$BAZEL_MEM_FLAGS --job
 if ! bazel --batch test $BAZEL_MEM_FLAGS \
       //dialect:timbda_dialect_test \
       //dialect:timbda_canonicalization_test \
+      //dialect:canonicalize_lit_test \
       //dialect:TimbdaCanonicalization \
       //dialect:TimbdaCanonicalizationIncGen \
       //dialect:TimbdaDialect > "$LOG" 2>&1; then
@@ -81,12 +86,13 @@ chmod 644 tools/build/bazel-evidence/TimbdaCanonicalization.cpp.inc
   echo "bazel_version=$(bazel --version 2>&1 | grep -m1 '^bazel ')"
   echo "bazelversion_file=$(cat .bazelversion)"
   echo "llvm_bazel_dep=$(grep -m1 'bazel_dep(name = "llvm"' MODULE.bazel)"
-  echo 'build_targets=//dialect:timbda_dialect_test //dialect:timbda_canonicalization_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect'
+  echo 'build_targets=//dialect:timbda_dialect_test //dialect:timbda_canonicalization_test //dialect:canonicalize_lit_test //dialect:TimbdaCanonicalization //dialect:TimbdaCanonicalizationIncGen //dialect:TimbdaDialect'
   echo "build_completed=$COMPLETED"
   echo "test_summary=$(printf '%s' "$TESTLINES" | tr '\n' ';')"
   echo 'bazel_rc=0'
   echo '=== source hashes ==='
-  sha256sum dialect/*.td dialect/*.cpp dialect/*.h dialect/BUILD.bazel \
+  sha256sum dialect/*.td dialect/*.cpp dialect/*.h dialect/*.sh dialect/BUILD.bazel \
+    tests/lit/canonicalize/prim-fold.mlir tests/lit/canonicalize/BUILD.bazel \
     MODULE.bazel MODULE.bazel.lock .bazelversion tools/pins/pins.toml \
     tools/build/bazel-evidence/TimbdaCanonicalization.cpp.inc
 } > "$OUT"

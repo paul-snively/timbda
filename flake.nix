@@ -1095,8 +1095,18 @@
               if grep '^test_summary=' "$ST" | grep -qE 'FAILED|TIMEOUT'; then
                 echo "FAIL dialect test summary records a failure"; exit 1
               fi
+              # Anti-vacuity (2026-12-16/17): the summary must name the two
+              # executable pins individually - the unit canonicalizer pins
+              # and the timbda-opt lit pins (T-006).  A run that silently
+              # dropped a target from the lane is a red gate.
+              grep '^test_summary=' "$ST" | grep -qE '//dialect:timbda_canonicalization_test.*PASSED' \
+                || { echo "FAIL canonicalization unit pins not PASSED in summary"; exit 1; }
+              grep '^test_summary=' "$ST" | grep -qE '//dialect:canonicalize_lit_test.*PASSED' \
+                || { echo "FAIL timbda-opt lit pins not PASSED in summary"; exit 1; }
               grep -q '^build_targets=.*timbda_dialect_test' "$ST" \
                 || { echo "FAIL lane target set incomplete"; exit 1; }
+              grep -q '^build_targets=.*canonicalize_lit_test' "$ST" \
+                || { echo "FAIL lane target set missing the lit runner"; exit 1; }
               BV=$(grep -m1 '^bazel_version=' "$ST" | cut -d= -f2-)
               test "$BV" = "bazel $(cat $src/.bazelversion)" \
                 || { echo "FAIL recorded bazel_version='$BV' != .bazelversion"; exit 1; }

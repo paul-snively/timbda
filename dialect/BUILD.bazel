@@ -1,6 +1,7 @@
 # Timbda-0 dialect + M1 canonicalizer (kernel rules: coq/Rewriting.v Figs. 9-12).
 # Build API mirrors the in-tree MLIR bazel overlay (tblgen.bzl macros).
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@llvm-project//mlir:tblgen.bzl", "gentbl_cc_library", "td_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -108,10 +109,48 @@ cc_test(
     deps = [":TimbdaDialect"],
 )
 
+# timbda-opt: the driver acceptance (docs/TOOLING.md T-006 item a; scheduled
+# into M3 by PLAN decision 23 (d)).  Minimal by construction - timbda's
+# dialect + timbda's pattern set only; see the file header for what it
+# deliberately does not import from mlir-opt.
+cc_binary(
+    name = "timbda_opt",
+    srcs = ["timbda_opt.cpp"],
+    deps = [
+        ":TimbdaCanonicalization",
+        ":TimbdaDialect",
+        "@llvm-project//llvm:Support",
+        "@llvm-project//mlir:FuncDialect",
+        "@llvm-project//mlir:IR",
+        "@llvm-project//mlir:Parser",
+        "@llvm-project//mlir:Support",
+        "@llvm-project//mlir:TransformUtils",
+    ],
+)
+
 # The executable canonicalizer pins (issues #4/#5, docs/probes/p533/): the
 # generated 23-pattern fold driven at i8/i64 with the kernel `prim_total`
 # table as the verdict authority.  The lane's test list and status file
 # (tools/build/bazel-lane.sh) name this target alongside timbda_dialect_test.
+# The canonicalizer lit pins (T-006 acceptance b+c): executes prim-fold.mlir's
+# RUN line with the hermetic-built driver and FileCheck; the result reaches
+# the gate through the lane's status.txt (test_summary), which
+# checks.bazel-native-tests hash-verifies.
+sh_test(
+    name = "canonicalize_lit_test",
+    srcs = ["canonicalize_lit_test.sh"],
+    args = [
+        "$(rootpath :timbda_opt)",
+        "$(rootpath @llvm-project//llvm:FileCheck)",
+        "$(rootpath //tests/lit/canonicalize:prim-fold.mlir)",
+    ],
+    data = [
+        ":timbda_opt",
+        "@llvm-project//llvm:FileCheck",
+        "//tests/lit/canonicalize:prim-fold.mlir",
+    ],
+)
+
 cc_test(
     name = "timbda_canonicalization_test",
     srcs = ["timbda_canonicalization_test.cpp"],
