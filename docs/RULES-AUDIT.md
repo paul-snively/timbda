@@ -206,6 +206,16 @@ lists the two there as kernel-side facts rather than as dialect rewrites.
   Evidence: issue #1 and its linked openverse-wiki comparison.
   *Follow-up (2026-11-27, issue #1 comment 2 + probe p532 — oracle rebuilt at the pin, suite reproduced 219/3/16, 19/19 probe pins green).*  **The paper has a two-operator structure, and decision 15's anchor sharpens from rescue to architecture.**  Fig. 22 (lines 849–877, glyph-verified from the OPLSS figure PDF) lists `⧳m` as ORDERED choice and `⊍m` as unordered choice, with unit laws and a fold law over `⧳m` — *no commutativity or idempotence law anywhere*; SCHOICE (Fig. 26 line 1073) maps the source bar to the ordered one (`ℰ렀t1 | t2렁 = 뒔t1렁 ⧳m 뒔t2렁`); Fig. 19/24’s union reading belongs to the “no choice” Timbda-0 fragment.  Consequences for this corner: (i) decision 15 STANDS — its scoping is exactly the reading of the paper's own `⊍m` on unobserved contexts — but the bag algebra is now the reading of a named paper operator, not a workaround; (ii) printed CHOICE (lines 517–518) *juxtaposes forks*, where the M0-era § 3.4 transcription nested — the bind/br2-interchange statement above inherits that nested shape and must be restated from the printed form before `RewSound_IterChoice` is attacked (VERSE-RULES § 3 dated amendment; M3 DoD obligation (i)); (iii) ordered-tuple claims cannot be phrased at `≈` at all — `≈` collapses branch order; `Br2_Commut_W` IS the collapse — so such claims need an ordered-side equivalence or carrier (M3 DoD; same drawer as Amendment A's carrier ruling).  The ordered facts are now ours, not imported: `one{1|(1/0)}` = 1 vs `one{(1/0)|1}` = stuck (probe p532) is a commutativity witness no bag corpus can express.
 
+  *Phrasing ruling 2026-12-16 (PLAN decision 23 (b)), for consequences (ii)/(iii): (ii) stands as
+  an obligation on the statement side - `RewIter*` statements will be written from the juxtaposed
+  printed form at the first iter row; (iii) is ruled NOT-IN-THE-KERNEL today - the order witnesses
+  are the oracle's match-first behavior (the kernel's choice semantics is determinacy-certified by
+  decision 17, a recorded difference), `≈`'s collapse is what every M2 byte pin passes through, and
+  no lane consumes an order-distinguishing claim yet, so an ordered carrier today buys unpinning
+  with no consumer.  Order-distinguishing claims live as printed-side probe/corner records; the
+  arbiter node (decision 18) is the pinned extension point should Verse-team Q-002
+  (docs/VERSE-QUESTIONS.md) confirm source-side match-first semantics.*
+
 ## 5. Statement conventions (discharged rows)
 
 1. **Fuel transfer.**  Uniform-fuel denotation (decision 2): each lemma fixes a

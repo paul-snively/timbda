@@ -192,3 +192,6 @@ own header - not invented; (c) regression seed = the 14 pins of
 `timbda_canonicalization_test.cpp` re-expressed as FileCheck lines, so the lit
 lane and the unit lane agree verdict-for-verdict.  Not declined (contrast
 T-001's DECLINED): the driver is scheduled work with a pinned acceptance list.
+
+**Status 2026-12-16: SCHEDULED** - ruled into M3 lane work with the acceptance list above as its
+contract (PLAN decision 23 (d); M3 item text carries it).

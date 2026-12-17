@@ -1,7 +1,7 @@
 # Timbda-0 Verified Compiler — Master Plan
 
 Status: plan settled; per-milestone DoDs + statuses recorded at § 5.0 (M-1/M0 closed, M1 closed,
-M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increments, decisions 21-22).
+M2 closed 2026-11-27; M3 next). Last updated: 2026-12-16 (post-M2 hotfix increments + M3 phrasing rulings, decisions 21-23).
 Authoritative recapitulation. Supporting decision records are also stored in Strata memory
 (tags: timbda, gallina-kernel, ctrees, certirocq, boost-context, nix, bazel, hermetic-llvm,
 compcert, clight, tbaa) — recall via /recall or find_solutions with tag "timbda".
@@ -599,6 +599,16 @@ attestations):
   and an ordered-side equivalence or carrier for the ordered claims (Amendment A drawer); (ii) the
   DEV-21 `dotdot` ruling - choice re-materialisation vs. named divergence with a lowering-boundary
   conversion (docs/VERSE-RULES.md § 3).
+  *Ruled 2026-12-16 (decision 23): (i) phrasing split - kernel stays bool-certified bag algebra
+  (decision 15's `⊍m` reading, unmodified), the printed juxtaposition canonical for SOURCE-side
+  statements only, order-distinguishing claims kept as printed-side probe records, ordered-side
+  machinery deferred to the first lane that needs it with the arbiter node (decision 18) as the
+  extension point; (ii) named divergence + lowering-boundary conversion - re-materialisation
+  refused against the `PRes : Val -> PrimResult` typing and the operator mismatch (bag br2 vs
+  printed `⧳m`).  Residues pinned to their lanes: juxtaposed `RewIter*` statements at the first
+  iter row; the boundary conversion at external IR; Verse-team questions Q-001/Q-002
+  (docs/VERSE-QUESTIONS.md) before M3 lowering claims are called complete.  M3 additionally
+  carries the timbda-opt driver (TOOLING T-006) with its pinned acceptance list (decision 23 (d)).*
 - M4: the semantic runtime layer for materialized choice nodes (decision 15), carrying the
   performance/streaming path with it. dcont lowering + generated ContextExtern annotations + shim;
   T12 (static; shipping monitor-free per § 4 boundary policy). Skippable only for determinate-only
@@ -1301,6 +1311,76 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
     "counted sum" generalization extends naturally - `count_sites` is already that count.
     #4/#5 (canonicalizer `zext`/Geq-Leq) stay open for the dialect-side increment, whose
     acceptance pins (`p533_expected`-style, C++) p533 already wrote.
+
+23. (2026-12-16) **The M3 carrier + ordered-phrasing ruling (decision 21's drawer; M3 DoD's
+    phrasing obligations (i)/(ii) land as rulings, with build residues pinned to their lanes):
+    the three-state carrier IS the scan's truth and `count_sites` IS the count; the kernel stays
+    bool-certified and bag-phrased with ordered claims on the printed side; `dotdot` is a named
+    kernel-side divergence with a lowering-boundary conversion.**  Eliminations against measured
+    facts:
+    (a) Carrier (measured in the landed code, main@`73bdeabc`).  `site = NoSite | At | Many`;
+        `count_sites` is a full additive counter (`Choice a b -> S (count_sites a + count_sites b)`);
+        `scan_exact` already proves the carrier a three-way partition OF the count (`NoSite` <-> 0,
+        `At` <-> 1, `Many` <-> >=2).  The D4b "counted sum" is therefore `count_sites` itself -
+        no new carrier.  Alternative REFUSED: a saturating-nat carrier replacing the three states.
+        It is a weaker duplicate of a pair `(site, count)` whose relation is already a landed
+        lemma; `peek_result`'s measured arms consume only the partition (`NoSite`/`Many` -> Trap)
+        and decision 17's contract needs nothing finer.  And at truncated depth it is not even a
+        count: `Many` means ">= 2 within the walk to `e_fuel p`" - a whole-tree count under a
+        depth bound is not what the walker computes, a subtlety already paid for in
+        `scan_exact_aux`'s measured `S (sumE ...)` slack leg.
+    (b) Ordered phrasing (M3 DoD (i)).  The kernel stays as measured: bool-certified
+        determinacy (`peek_result` -> `arm_certify`; `compile_h` carries `hint : option bool`)
+        and the bag algebra - decision 15's reading of the paper's own `⊍m` on unobserved
+        contexts, unmodified.  The printed juxtaposition (CHOICE juxtaposes forks, lines
+        517-518; SCHOICE line 1073 maps the source bar to the ORDERED `⧳m`) is ruled the canonical
+        phrasing for SOURCE-side statements: when iter rows arrive, `RewIter*`/`RewSound_IterChoice`
+        statements are written from the juxtaposed printed form (lane obligation, pinned at M3's
+        first iter row; the ruling here decides which SIDE each claim lives on, not the proofs).
+        The DoD's "ordered-side equivalence or carrier": ruled NOT-IN-THE-KERNEL today, eliminated
+        against three measured facts.  (1) The vendored ctrees has no ordered machinery; its `≈`
+        carries the collapse (`Br2_Commut_W` IS the collapse) and every M2 byte-pinned artifact
+        passes through it (golden-compile).  (2) No kernel lane consumes an order-distinguishing
+        claim today; the only measured order witnesses (`one{1|(1/0)}` = 1 vs `one{(1/0)|1}` =
+        stuck, probe p532) are the ORACLE's match-first behavior - the kernel's own choice
+        semantics is determinacy-certified (decision 17's pinned flips answer `1` at BOTH arm
+        orders), a difference recorded by decision 17, not hidden.  (3) An ordered carrier built
+        before a lane needs it unpins the M2 evidence for zero consumption.  Order-distinguishing
+        claims stay printed-side probe/corner records.  If selection-boundary order is confirmed
+        source semantics (Q-002, docs/VERSE-QUESTIONS.md), the extension point is the spec-pinned
+        arbiter node (decision 18), and the ordered-side equivalence must be built or imported
+        ctrees-side at the first lane that needs it.
+    (c) DEV-21 (M3 DoD (ii)).  RULED: named kernel-side divergence.  The tuple stands - the
+        kernel reads `PDotDot -> PRes (VTup (map VInt (seq_z a b)))`, inclusive on `hi` and empty
+        when `lo > hi` (`seq_z_go`'s `Z.leb` guard; the corpus inclusivity pins), with
+        span-sized fuel `|hi-lo| + 1` - and a lowering-boundary conversion obligation is pinned
+        at M3's external-IR boundary: `dotdot` tuples convert to the printed-side enumeration
+        where external programs arrive, not inside the kernel.  Re-materialisation as a
+        kernel-side choice REFUSED, measured: `PRes : Val -> PrimResult` (Syntax.v:347) TYPES the
+        whole prim table out of choice - a choice-valued prim retypes `PrimResult`, every
+        `primTotalIsResult`/RewPrim guard, `Lower.v`'s value lowering, and `det_struct`'s
+        determinate admission of `PDotDot` (corpus det pins `dotdot_zero_start`,
+        `dotdot_negative_span` included); and even re-materialised the kernel's only choice node
+        is the bagged br2 - the wrong operator against the printed bars (`⧳m`), so it would match
+        neither the printed rule nor the oracle's flat enumeration: the arity divergence IS the
+        measured defect, and re-materialisation changes the operator instead of answering it.
+        The divergence's cost today is zero and measured: no golden or corpus program uses
+        dotdot/iter syntax (checked 2026-11-27 at `GoldenCompile.v`, re-checked 2026-12-16).
+        Questions owed to the Verse team, drafted at docs/VERSE-QUESTIONS.md: Q-001 (arity mode -
+        flattened choice enumeration vs the single tuple; and whether a span/magnitude bound on
+        eager enumeration is intended - this repo's standing answer: verifier-side span bound,
+        DEV-20 family) and Q-002 (selection-boundary arm order: oracle match-first vs kernel
+        determinacy certification - SCHOICE's `⧳m` mapping makes source-side order load-bearing).
+    (d) Scheduling.  The `timbda-opt` driver (TOOLING T-006; its absence is why `prim-fold.mlir`
+        skipped and why #4/#5 evaded every gate - decision 22) is ruled INTO M3 lane work with its
+        pinned acceptance list (timbda-aware opt binary exposing `--canonicalize`, dialect +
+        canonicalization patterns registered; gate lane sets `TIMBDA_OPT`; lit CHECKs pinned from
+        corpus evidence; the 14 `timbda_canonicalization_test` pins re-expressed as FileCheck as
+        the regression seed).
+    Residues, each pinned to a lane so nothing falls: juxtaposed-shape `RewIter*` statements at
+    the first iter row; the boundary conversion at external IR; Q-001/Q-002 answers before the
+    M3 lowering claims are called complete.  M2 byte pins untouched by this ruling (Coq and
+    dialect code unchanged; docs-only increment).
 
 22. (2026-12-16) **Dialect-side hotfix increment for issues #4/#5 (measured by probe
     docs/probes/p533/): the Z mirror reads SIGNED, the Geq/Leq arms are direct
