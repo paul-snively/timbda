@@ -69,15 +69,22 @@ kernel row (Timbda-0 implements Core Verse only); the § 2 records carry it.
 | `RewGc1` | Gc1 (kernel split of the paper's Gc) | 8 | 1 | 0 | no (M3/T1) | deferred | C1, plus the `dropSlot`/`shrinkE` reindexing computation lemma; the SCC (recursive-heap) form is the no-ctor record `Gc-Rec`, § 2. Stays unselected deliberately: without the reindexing lemma there is nothing to check the slot-shrinking against. ("no (M2)" resolved 2026-11-21: straight-line lowering has no dead-slot removal to do - PLAN § 8 decision 8d) |
 | `RewPromoteL` | PromoteL | 8 | **2** | 0 | **yes** (`R_PromoteL`, M0 close-out) | deferred | tier 2 by statement: `hp[v/x]` is restricted to the identity via `promote_hp_ok`; the general evolving-heap form is the M3/T1 obligation. Selected now (it is the row that closes a BetaL/BetaT `x = v`), so the C1 divergence is *reachable* from `head_redex`, not just latent |
 | `RewPromoteR` | PromoteR | 8 | **2** | 0 | **yes** (`R_PromoteR`, M0 close-out) | deferred | as PromoteL; kept separate because the paper rules out a swap rule (lines 425-428: `x = y` could loop) — the kernel tries the two directions as two independent matches for the same reason (`promote_dir`) |
-| `RewIterFail` | IterFail | 13 | 1 | 0 | R_IterFail (2026-12-17) | deferred | **iter/choice corner (C4)**: context-hole matcher (CtxC walk) + an `iter_step`/`closeSlots` computation lemma.  Selected 2026-12-17 (T8 step 1): the evaluator's `decompCs`/`first_fail` walk supplies the matcher half; the `iter_step` lemma half stays deferred |
+| `RewIterFail` | IterFail | 13 | 1 | 0 | R_IterFail (2026-12-17) | **partial** (2026-12-18) | **iter/choice corner (C4)**: context-hole matcher (CtxC walk) + an `iter_step`/`closeSlots` computation lemma.  Selected 2026-12-17 (T8 step 1): the evaluator's `decompCs`/`first_fail` walk supplies the matcher half.  Amended 2026-12-18 (probe `docs/probes/p536/`): three instance rows discharged at `slots = nil`, comb general - `k = HC_Hole` (`RewSound_IterFail`, fuel pair S³/S²), `k = HC_SeqR` (`RewSound_IterFail_Seq`, S⁴/S³) and `k = HC_EqL` with a *valued* sibling (`RewSound_IterFail_Eq`, S⁴/S³).  The general CtxC family and general `slots` stay C4.  Measured wall (probe E1-E3, PLAN decision 27): the matcher's `HC_EqL` decomposition also fires this row at an open-`None`-slot sibling, but that body's denotation is `SStuck`, not `SFail` - at those instances the fired rewrite is not denotation-preserving; the partial vocabulary deliberately excludes them (no matcher guard added: the soundness claim is what narrowed, not the firing) |
 | `RewIterChoice` | IterChoice | 13 | 1 | 0 | R_IterChoice (2026-12-17) | **partial** (2026-12-17) | C4, and its ctrees-side content *is* the bind/br2 interchange — § 4.  Amended 2026-12-17: the interchange is proved (`Denotation.v` `Bind_Br2_Dist_E/W`, single-bind; `docs/probes/p534/` adds the double-bind `Bind_Br2_Dist2_E`), and `RewSound_IterChoice` discharges the juxtaposed row at `k = HC_Hole`, `slots = nil`.  Still deferred inside the row: general `slots` (`destruct (closeSlots rho slots)`; the None arm is the decision-3 stuck and needs ≈-level stuck plumbing) and the non-value left-prefix family (the pull-up shape, § 4).  Amended the same day (T8 step 1): the row is now *selected* - the evaluator fires it with a guard-passing `first_choice` decomposition (probe p535 measures guard refusals and the guard-search fallthrough) - while the guard `leftChoiceFreeC` stays outside stock-DRR expressibility: evaluator selection and the DRR pattern lane are independent properties (§ 2 scope note) |
-| `RewIterIf` | IterIf | 13 | 1 | 0 | R_IterIf (2026-12-17) | deferred | C4.  Selected 2026-12-17 (T8 step 1); fires only at the comb-pinned `B[delay{e1}]` shape (`iter_if_value_operand_is_stuck` keeps its pin: a bare-`ret` body matches no arm) |
-| `RewIterAll` | IterAll | 13 | 1 | 0 | R_IterAll (2026-12-17) | deferred | C4.  Selected 2026-12-17 (T8 step 1); corpus pin amended the same day: `m0.texpr` `iter_all_shape_fires` measures the row's LHS firing and its cons contractum verbatim |
-| `RewIterFor` | IterFor | 13 | 1 | 0 | R_IterFor (2026-12-17) | deferred | C4; its RHS also declares a `None` slot (C1 boundary).  Selected 2026-12-17 (T8 step 1); `m2-det.texpr` `iter_ifor_fires` (was `iter_ifor_absent`) measures the cons2 contractum with the ctor's fresh `None` slot |
+| `RewIterIf` | IterIf | 13 | 1 | 0 | R_IterIf (2026-12-17) | **partial** (2026-12-18) | C4.  Selected 2026-12-17 (T8 step 1); fires only at the comb-pinned `B[delay{e1}]` shape (`iter_if_value_operand_is_stuck` keeps its pin: a bare-`ret` body matches no arm).  Amended 2026-12-18 (probe p536): `RewSound_IterIf` discharges the instance `e1 = Ret v` with `is_lit_val v = true` at `slots = nil` (fuel pair S³/S³; continuation general) - exactly the pinned firing shape (`iter_if_delay_shape`, corpus m2).  General `e1` stays C4: `closeV` recurses into `VDelay`, so `iter_step` reads `closeE 0 rho e1` while the contractum reads `e1`; closing it needs the closure identity (mutual `Val`/`Expr` induction) - measured WALL at `rho = nil` and `rho`-general |
+| `RewIterAll` | IterAll | 13 | 1 | 0 | R_IterAll (2026-12-17) | **partial** (2026-12-18) | C4.  Selected 2026-12-17 (T8 step 1); corpus pin amended the same day: `m0.texpr` `iter_all_shape_fires` measures the row's LHS firing and its cons contractum verbatim.  Amended 2026-12-18 (probe p536): three instance rows discharged at `slots = nil`, fuel pair S⁴/S⁵ - body `B[Ret v]` with continuation `Ret w` (`RewSound_IterAll`), with `Glob g` (`RewSound_IterAll_Glob`), and the delay-body shape `B[Ret (VDelay e1)]` with `Ret w` (`RewSound_IterAll_Delay`; `VDelay e1` is one of the general `v`).  Measured semantics: cons is a value only when the continuation's value is a `VTup` (it prepends onto that tuple).  Measured WALL (not fuel): the opaque-continuation form leaves the sides' `prim_total` pattern matrices merged against different stuck values (lhs: the continuation value; rhs: the whole pair tuple) |
+| `RewIterFor` | IterFor | 13 | 1 | 0 | R_IterFor (2026-12-17) | **partial** (2026-12-18) | C4; its RHS also declares a `None` slot (C1 boundary).  Selected 2026-12-17 (T8 step 1); `m2-det.texpr` `iter_ifor_fires` (was `iter_ifor_absent`) measures the cons2 contractum with the ctor's fresh `None` slot.  Amended 2026-12-18 (probe p536): `RewSound_IterFor` discharges the instance `v = VInt k` at `slots = nil` (fuel pair S³/S¹; continuation general) - sound *vacuously*: neither side ever reads the continuation (`apply_c` at a non-function body is `SStuck`, and the `exists x{}` slot is the decision-3 `SStuck`).  Measured UNSOUND instance (probe E4/E5): at a `VLam` body the lhs is the cons of the applied body (`Some (SOk (VTup [VInt 3]))`) while the RHS stays `SStuck` - the contractum is the *lowering* shape and only the lowering gives the x slot a value (PLAN decision 27); the firing stays legal, the soundness claim stops at the literal-body vocabulary |
 
-**Count.**  15 discharged ctors + 3 partial ctors + 17 deferred ctors = 35.  (The partial
-rows: the 2 SCHEMA rows at their 1-ary/2-ary arities, and since 2026-12-17 `RewIterChoice`
-at its proved `k = HC_Hole` / `slots = nil` instance — sec. 1 row, sec. 4 amendment.)
+**Count, amended 2026-12-18 (iter-row instance lemmas, probe `docs/probes/p536/`,
+PLAN decision 27).**  15 discharged ctors + 7 partial ctors + 13 deferred ctors = 35.
+(The partial rows: the 2 SCHEMA rows at their 1-ary/2-ary arities; `RewIterChoice` at its
+proved `k = HC_Hole` / `slots = nil` instance since 2026-12-17; and since 2026-12-18 the
+four remaining iter rows at their firing instances - `RewIterFail` carries three instance
+lemmas, `RewIterAll` three, `RewIterIf` and `RewIterFor` one each, vocabularies pinned at
+the sec. 1 rows.)  Before this amendment the split was 15/3/17; the earlier wording of
+this Count note (partial rows: the 2 SCHEMA rows at their 1-ary/2-ary arities, and since
+2026-12-17 `RewIterChoice` at its proved `k = HC_Hole` / `slots = nil` instance — sec. 1
+row, sec. 4 amendment) stands as the 2026-12-17 record.
 VERSE-RULES § 7's "33 constructors" excludes the 2 SCHEMA records (its own § 3 note);
 reconciliation in § 2 below.
 
@@ -192,7 +199,18 @@ its lowering lane is the M3 pdll/T8 machinery, `pattern = "pdll"`, `selected = 0
   `RewSound_IterChoice` discharges the IterChoice row at `k = HC_Hole`, `slots = nil`.
   What remains under C4: IterFail/IterIf/IterAll/IterFor whole, the rest of the IterChoice
   context family (general `slots`; non-value left prefixes keep the pull-up shape), and the
-  `iter_step`/`closeSlots` computation lemma on the general form.
+  `iter_step`/`closeSlots` computation lemma on the general form.  Amended 2026-12-18
+  (probe `docs/probes/p536/`, PLAN decision 27): the four rows moved to PARTIAL at their
+  firing instances - eight instance lemmas in `coq/Denotation.v` (`RewSound_IterFail{,_Seq,_Eq}`,
+  `RewSound_IterAll{,_Glob,_Delay}`, `RewSound_IterIf`, `RewSound_IterFor`), each measured
+  at its fuel pair, all at `slots = nil`.  Measured walls that keep the rows from being
+  discharged: the opaque-continuation IterAll pattern-merge (structural, not fuel); IterIf
+  at a non-literal delay body (needs the `closeE 0 rho`-closure identity - a mutual
+  `Val`/`Expr` induction); general `slots` everywhere.  Two firing families are measured NOT
+  denotation-preserving and are recorded as walls, not repaired by guards: IterFail at
+  `HC_EqL` with an open-`None`-slot sibling (body denotation `SStuck`, contractum the
+  continuation) and IterFor at a `VLam` body (lhs a cons value, contractum the decision-3
+  stuck `exists x{}` block - the contractum only the lowering can make value-preserving).
 
 ## 4. T2 — branch algebra status
 

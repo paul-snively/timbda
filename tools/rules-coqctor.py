@@ -353,6 +353,12 @@ def main():
     lemmas_by_ctor = {c: [] for c in row}
     for suf in lemma_suffixes:
         tag = SCHEMA_PAIR.get(suf, suf)
+        if tag not in tag2ctor and "_" in tag:
+            # Qualified instance lemmas (2026-12-18 iter families, probe p536:
+            # RewSound_IterFail_Seq etc.) belong to their base ctor's row.
+            base = tag.split("_")[0]
+            if base in tag2ctor:
+                tag = base
         assert tag in tag2ctor, f"orphan lemma RewSound_{suf} (no ctor row for tag {tag})"
         lemmas_by_ctor[tag2ctor[tag]].append(suf)
     counts = {"discharged": 0, "partial": 0, "deferred": 0}
@@ -361,12 +367,12 @@ def main():
         assert st in counts, f"{c}: status {st}"
         counts[st] += 1
         # partial = discharged at the kernel's used instantiations only:
-        # 2 arity lemmas (SCHEMA rows) or 1 instance lemma (IterChoice,
-        # 2026-12-17).
-        allowed = {1} if st == "discharged" else {1, 2} if st == "partial" else {0}
+        # 2 arity lemmas (SCHEMA rows), 1 instance lemma (IterChoice,
+        # 2026-12-17) or a 3-lemma instance family (iter rows, 2026-12-18).
+        allowed = {1} if st == "discharged" else {1, 2, 3} if st == "partial" else {0}
         assert len(lemmas_by_ctor[c]) in allowed, \
             f"{c}: status {st} expects {sorted(allowed)} RewSound lemma(s), kernel has {lemmas_by_ctor[c]}"
-    assert counts == {"discharged": 15, "partial": 3, "deferred": 17}, counts
+    assert counts == {"discharged": 15, "partial": 7, "deferred": 13}, counts
 
     # RuleID block roundtrip: re-render the block from the parsed groups and
     # compare whitespace-normalized against the kernel-side source; once the
@@ -396,7 +402,7 @@ def main():
           f"({', '.join(ast_group_name(c) for c, _ in ast_groups)}); "
           f"selected_rows = rank order ({len(selected_coq)}); "
           f"lemmas {len(lemma_suffixes)} = 15 discharged + 2x2 partial schema "
-          f"+ 1 partial instance (IterChoice)")
+          f"+ 1 IterChoice instance + 8 iter instance lemmas (2026-12-18)")
 
     if not apply:
         print("dry run; pass --apply to rewrite dialect/TimbdaRules.td")

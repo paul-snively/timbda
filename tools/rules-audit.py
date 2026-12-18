@@ -456,14 +456,20 @@ def main():
             kernel = {f"RewSound_{s}" for s in SCHEMA_LEMMAS[ctor] & lemma_suffixes}
         else:
             kernel = {f"RewSound_{ctor[3:]}"} if ctor[3:] in lemma_suffixes else set()
+            # 2026-12-18 (probe p536): the iter rows landed as families of
+            # qualified instance lemmas (RewSound_IterFail_Seq etc.); a
+            # qualified suffix belongs to its base ctor's row.
+            kernel |= {f"RewSound_{s}" for s in lemma_suffixes
+                       if s.startswith(ctor[3:] + "_")}
         if set(lems) != kernel:
             man_bad.append(f"{ctor}: lemma inventory {sorted(lems)} != kernel "
                            f"RewSound_* evidence {sorted(kernel)}")
         # 2026-12-17: IterChoice went partial at a single measured instance,
-        # so a partial row carries 1 (one context/slot instance) or 2 (the
-        # SCHEMA arity pairs) kernel lemmas; the set-equality check above is
-        # what pins the exact inventory.
-        allowed_n = {"discharged": {1}, "partial": {1, 2}, "deferred": {0}}
+        # so a partial row carries 1 (one context/slot instance), 2 (the
+        # SCHEMA arity pairs) or 3 (a 2026-12-18 iter instance family, probe
+        # p536) kernel lemmas; the set-equality check above is what pins the
+        # exact inventory.
+        allowed_n = {"discharged": {1}, "partial": {1, 2, 3}, "deferred": {0}}
         if len(lems) not in allowed_n.get(status, set()):
             man_bad.append(f"{ctor}: status {status} with {len(lems)} lemmas")
     check(not man_bad, "manifest == record soundLemmas == kernel lemma inventory, "
@@ -484,10 +490,10 @@ def main():
         st = str(rec.get("status", "?"))
         statuses[st] = statuses.get(st, 0) + 1
     check(statuses.get("discharged", 0) == 15, "15 discharged ctor rows", str(statuses))
-    check(statuses.get("partial", 0) == 3,
-          "3 partial ctor rows (2 SCHEMA arity rows + the IterChoice instance)",
+    check(statuses.get("partial", 0) == 7,
+          "7 partial ctor rows (2 SCHEMA arity rows + the 5 iter instance rows)",
           str(statuses))
-    check(statuses.get("deferred", 0) == 17, "17 deferred ctor rows", str(statuses))
+    check(statuses.get("deferred", 0) == 13, "13 deferred ctor rows", str(statuses))
 
     buckets, uncategorized = {}, []
     for rec in audit_recs:
@@ -557,6 +563,9 @@ def main():
     covered = set()
     for ctor in rec_by_ctor:
         covered |= SCHEMA_LEMMAS.get(ctor, {ctor[3:]})
+        # qualified instance suffixes (2026-12-18 iter families) belong to
+        # their base ctor's row, not to a row of their own
+        covered |= {s for s in lemma_suffixes if s.startswith(ctor[3:] + "_")}
     orphans = sorted(lemma_suffixes - covered)
     check(not orphans, "no RewSound_* lemma without a ctor row", ", ".join(orphans))
 
@@ -736,7 +745,7 @@ def main():
         return 1
     print("RESULT: PASS - 35 ctor rows audit clean end to end (coq ctor = audit tag = "
           "record = DRR pattern = generated pattern); 72/35/37/3 row arithmetic, "
-          "18/4/10/3/2 categories, 15/3/17 status split, 24/27/3 selected/RuleID "
+          "18/4/10/3/2 categories, 15/7/13 status split, 24/27/3 selected/RuleID "
           "counts, 23-pattern DRR bijection and the 31-name group vocabulary all "
           "match the rows; zero Admitted.")
     return 0

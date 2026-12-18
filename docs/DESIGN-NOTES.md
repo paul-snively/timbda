@@ -1046,6 +1046,38 @@ fire with their `RewSound_*` lemmas deferred (RULES-AUDIT § 1, 2026-12-17 amend
 `all{1..4}`-style accumulation a full loop would produce belongs to the dotdot/iter-semantics
 increment, not to this one.
 
+**Iter-row soundness at firing instances (added 2026-12-18; probe
+`docs/probes/p536/`, PLAN decision 27).**  The selection half of 2026-12-17 was
+followed by the denotation half at exactly the instances the matcher fires
+(slots = nil): eight `RewSound_*` instance lemmas in `coq/Denotation.v`, each at a
+MEASURED fuel pair - `denE rho e 0 = sret SStuck` and `iter_step`'s own fuel-0 arm
+make the minima structural (the Iter/Block/focus chain must all see S-headed fuel
+before the peel reaches the Iter branch; e.g. the direct hole needs S^3 on the lhs
+and gives the continuation the fuel the body got, hence S^3/S^2).  Design facts
+measured here, useful when the dotdot lowering meets these rows:
+- cons-once and cons-at-tuple: `iter_step` IAll is `prim_total PCons [body-value;
+  cont-value]` - a value only when the continuation's value is a `VTup`, onto which
+  the body value is prepended; a stuck continuation makes BOTH sides SStuck (which
+  is why the `Glob`-continuation instance is sound).
+- `iter(for)` applies the body value to the empty tuple first (`apply_c`); the
+  contractum's `exists x{}` slot is the decision-3 stuck, so the row is sound only
+  vacuously (literal body) and measurably diverges at a `VLam` body - the x slot's
+  value is the lowering's to define.
+- `iter(if)`'s replacement reading evaluates `closeE 0 rho e1` (closeV recurses
+  into VDelay): the literal-delay instance closes via `closeV_lit` twice; general
+  `e1` needs the closure identity (a mutual `Val`/`Expr` induction - no generated
+  `_ind` scheme exists for `closeV`/`closeE`; recorded wall).
+- opaque continuations are a STRUCTURAL wall for the direct-fill rows: after
+  peeling, the lhs's `prim_total` stuck-form merges its pattern matrix against the
+  continuation value while the rhs's merges against the whole pair tuple - the two
+  sides are bisimilar but not normalization-identical, so `t1_norm; reflexivity`
+  cannot reach them (a ctrees-level argument, not a fuel trick).
+- two firing families are now pinned as WALL witnesses, not guarded away (decision
+  27): IterFail at an open-`None`-slot sibling (body `SStuck`, rewrite claims the
+  continuation) and IterFor at a `VLam` body.  Legality of a firing stays
+  pattern-matching; what the measurements narrowed is each row's soundness
+  vocabulary.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper

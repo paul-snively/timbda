@@ -802,7 +802,7 @@ def IterFailRecord : TimbdaRuleRecord {
   let semName = "iter-fail";
   let lhs = "iter(ic){B[C[fail]]}{e}";
   let rhs = "e";
-  let status = "deferred";
+  let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "fail"];
   let tags = ["deferral:C4", "fired:M3"];
@@ -812,6 +812,15 @@ def IterFailRecord : TimbdaRuleRecord {
   let coqRhs = "e";
   let papForm = "iter(ic){B[C[fail]]}{e} -> e";
 
+  // status partial (2026-12-18, probe docs/probes/p536/): three instance rows
+  // discharged at slots = nil - k = HC_Hole (RewSound_IterFail, fuel pair
+  // S^3/S^2), k = HC_SeqR (RewSound_IterFail_Seq, S^4/S^3) and k = HC_EqL with
+  // a valued sibling (RewSound_IterFail_Eq, S^4/S^3); the comb ic is general
+  // in all three. The general CtxC family and general slots stay deferred.
+  // The stuck-sibling instance (open None-slot sibling) is measured
+  // NOT-sound (body denotation SStuck, probe E1-E3) and ruled out of the
+  // vocabulary by PLAN decision 27 - it is not claimed by any lemma here.
+  let soundLemmas = ["RewSound_IterFail", "RewSound_IterFail_Seq", "RewSound_IterFail_Eq"];
 }
 def IterChoiceRecord : TimbdaRuleRecord {
   let ctor = "RewIterChoice";
@@ -858,7 +867,7 @@ def IterIfRecord : TimbdaRuleRecord {
   let semName = "iter-if";
   let lhs = "iter(if){B[delay{e1}]}{e2}";
   let rhs = "block{B[e1]}";
-  let status = "deferred";
+  let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "delay"];
   let tags = ["deferral:C4", "fired:M3"];
@@ -868,6 +877,15 @@ def IterIfRecord : TimbdaRuleRecord {
   let coqRhs = "(Block nil (Block slots e1))";
   let papForm = "iter(if){B[delay{e1}]}{e2} -> block{B[e1]}";
 
+  // status partial (2026-12-18, probe docs/probes/p536/): RewSound_IterIf
+  // discharges the instance e1 = Ret v with is_lit_val v = true at slots = nil
+  // (fuel pair S^3/S^3; the comb is pinned IIf by the ctor, the continuation
+  // e2 is general).  The instance shape is exactly the pinned firings
+  // (KernelTest iter_if_delay_shape, corpus m2).  General e1 stays deferred:
+  // closeV recurses into VDelay, so iter_step reads closeE 0 rho e1 while the
+  // contractum reads e1 - closing it needs the closure identity / closure
+  // compatibility lemma (measured WALL at rho = nil and rho-general).
+  let soundLemmas = ["RewSound_IterIf"];
 }
 def IterAllRecord : TimbdaRuleRecord {
   let ctor = "RewIterAll";
@@ -881,7 +899,7 @@ def IterAllRecord : TimbdaRuleRecord {
   let semName = "iter-all";
   let lhs = "iter(all){B[v]}{e}";
   let rhs = "cons[B[v], e]";
-  let status = "deferred";
+  let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "prim"];
   let tags = ["deferral:C4", "fired:M3"];
@@ -891,6 +909,17 @@ def IterAllRecord : TimbdaRuleRecord {
   let coqRhs = "(prim_app PCons [Block slots (Ret v); e])";
   let papForm = "iter(all){B[v]}{e} -> cons[B[v], e]; `cons[...]` takes open expressions, hence prim_app over TupE";
 
+  // status partial (2026-12-18, probe docs/probes/p536/): three instance rows
+  // discharged at slots = nil, fuel pair S^4/S^5 - body B[Ret v] with the
+  // continuation Ret w (RewSound_IterAll) or Glob g (RewSound_IterAll_Glob),
+  // and the delay-body shape B[Ret (VDelay e1)] with Ret w
+  // (RewSound_IterAll_Delay); the comb is pinned IAll by the ctor.  The
+  // opaque-continuation form (general e) is a measured WALL, not fuel: after
+  // peeling, the lhs's prim_total merges against the continuation value and
+  // the RHS's against the whole pair tuple (probe sound11 end state).  A
+  // measured semantics fact: cons is a value only when the continuation's
+  // value is a VTup (it prepends onto that tuple).
+  let soundLemmas = ["RewSound_IterAll", "RewSound_IterAll_Glob", "RewSound_IterAll_Delay"];
 }
 def IterForRecord : TimbdaRuleRecord {
   let ctor = "RewIterFor";
@@ -905,7 +934,7 @@ def IterForRecord : TimbdaRuleRecord {
   let lhs = "iter(for){B[v]}{e}";
   let rhs = "block{exists x{}. cons2[<x, B[v]>, e]}";
   let side = "new slot declared-unvalued; explicit lift-1";
-  let status = "deferred";
+  let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "prim"];
   let tags = ["deferral:C4", "fired:M3"];
@@ -915,6 +944,16 @@ def IterForRecord : TimbdaRuleRecord {
   let coqRhs = "(Block [(@TAny, @None Val)] (prim_app PCons2 [TupE [Ret (VVar 0); liftE 1 0 (Block slots (Ret v))]; liftE 1 0 e]))";
   let papForm = "iter(for){B[v]}{e} -> block{exists x{}. cons2[<x, B[v]>, e]}; the new slot x is declared-unvalued (`exists x{}`), and B[v] and e move *inside* it, hence the explicit lift-1 (docs/DESIGN-NOTES.md 1); x = body index 0.";
 
+  // status partial (2026-12-18, probe docs/probes/p536/): RewSound_IterFor
+  // discharges the instance v = VInt k at slots = nil (fuel pair S^3/S^1; the
+  // continuation e is general - neither side ever reads it: apply_c at a
+  // non-function body is SStuck and the contractum's None slot is SStuck, so
+  // the row is sound VACUOUSLY there - the corpus/kernelTest firing shape).
+  // At a VLam body the row is measurably UNSOUND (lhs = cons of the applied
+  // body, RHS stuck - probe heads E4/E5): the vocabulary above is the row's
+  // whole soundness claim until the lowering gives the x slot a value (PLAN
+  // decision 27); no guard is added to the matcher for that family.
+  let soundLemmas = ["RewSound_IterFor"];
 }
 def Gc_RecRecord : TimbdaRuleRecord {
   let ctor = "";
@@ -1523,14 +1562,17 @@ def Extern_dcont_yieldRecord : TimbdaExternRecord {
 // step 1, ranks 20-24 - selected without their soundness lemmas, exactly as
 // the Fig. 8 rows have been since M0).
 // 33 named ctors = 26 paper + 7 kernel-extension rows (tag below).
+// Status split as of 2026-12-18: 15 discharged / 7 partial (the 2 SCHEMA
+// arity rows + the 5 Fig. 13 iter rows at their firing instances, probe
+// docs/probes/p536/) / 13 deferred.
 // ---------------------------------------------------------------------------
 
 def TimbdaAuditSummary {
   int totalRecords = 72;
   int ctorRows = 35;
   int dischargedCtors = 15;
-  int partialCtors = 3;
-  int deferredCtors = 17;
+  int partialCtors = 7;
+  int deferredCtors = 13;
   int auditRecordRows = 37;
   int matchRows = 18;
   int essentialRows = 4;

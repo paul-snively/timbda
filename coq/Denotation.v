@@ -32,13 +32,15 @@
      function arm.
 
    Discharged here (15 named ctors + the two schema ctors at the arities the kernel
-   uses, plus the T2 choice/branch algebra; partial at its measured instance: IterChoice):
+   uses, plus the T2 choice/branch algebra; partial at measured instances:
+   IterChoice, and since 2026-12-18 IterFail IterAll IterIf IterFor at their
+   firing instances - probe docs/probes/p536/, vocabularies pinned at each lemma):
      EqK1 EqK2 EqTup2 EqFail Add Gt1 Gt2 IsInt1 IsInt2 Cons DotDot
      Prim1 Prim2 PrimFail1 PrimFail2 Seq BetaT0 HpAlpha LamAlpha
      Denote_Choice, Br2_{Commut,Assoc,Idem,StuckL}_W, Bind_Br2_Dist_{E,W},
      IterChoice (RewSound_IterChoice at k = HC_Hole, slots = nil, 2026-12-17 -
      the bind/br2 interchange it leans on is proved just above it)
-   Deferred to M3/T1 (17 ctors + the 2 schema generalizations), recorded per ctor in
+   Deferred to M3/T1 (13 ctors + the 2 schema generalizations), recorded per ctor in
    docs/RULES-AUDIT.md sections 1-3, with the reason class:
      evolving-heap (kernel decision 3 makes a `None`-slot block SStuck, so the
      LHS/RHS denotations genuinely differ until block-slot semantics exists):
@@ -52,7 +54,12 @@
      iter/choice corner (an iter_step/closeSlots computation lemma + the
      context-family soundness; the evaluator-side CtxC matcher landed
      2026-12-17 in Eval.v - T8 step 1 - which is selection, not this half):
-       IterFail IterIf IterAll IterFor.  IterChoice
+       IterFail IterIf IterAll IterFor - amended 2026-12-18: these four moved
+       to PARTIAL at their firing instances (eight instance lemmas below,
+       probe docs/probes/p536/); what stays deferred *inside* the rows is the
+       general CtxC context family, general `slots`, the opaque-continuation
+       IterAll pattern-merge wall, and IterIf at a non-literal delay body.
+       IterChoice
      discharged 2026-12-17 at k = HC_Hole/slots = nil (the bind/br2
      interchange at ≈ - its named prerequisite - is proved as
      Bind_Br2_Dist_{E,W}); the rest of the IterChoice context family is
@@ -442,6 +449,103 @@ Proof.
   apply Bind_Br2_Dist_E.
 Qed.
 
+(* ---------- Fig. 13 iter rows at their FIRING INSTANCES (probe
+   docs/probes/p536/, measured 2026-12-18) ----------
+
+   The four rows went SELECTED on 2026-12-17 (the Eval.v matcher half of C4);
+   what the denotation owes each row is a soundness lemma at the instances the
+   matcher actually fires - slots = nil, direct-fill or single-peel contexts -
+   not the general context family.  Every lemma below is a partial-vocabulary
+   proof: it covers exactly the instantiation listed at it (the vocabulary also
+   pins the contexts these shapes are: `Fail` = fillC HC_Hole Fail,
+   `Seq Fail c2` = fillC (HC_SeqR c2) Fail, `Unify (Ret v) Fail` =
+   fillC (HC_EqL (Ret v)) Fail).  The fuel pairs are measured, never derived:
+   each is a pair at which the peeling (kernel_cbn + bind_sret_l) leaves the
+   two sides syntactically equal; the walls at other pairs are in the probe
+   log (the minimum measured pair per row).
+
+   Measured semantics the instances lean on (Semantics.v `denE`/`iter_step`,
+   `prim_total`):
+   - the Iter arm evaluates the continuation at the fuel the Iter arm passed
+     the BODY (the SFail arm shares `n`), so the body chain Iter/Block/focus
+     must all see S-headed fuel before the peel reaches the branch - hence the
+     (S^3, S^2)-style pairs for the direct hole and (S^4, S^3) for one peel;
+   - `iter(all)` conses ONCE: `prim_total PCons [body-value; cont-value]`, a
+     value only when the continuation's value is itself a VTup (the cons
+     prepends onto that tuple); at a stuck continuation both sides are SStuck;
+   - `iter(for)` applies the body value to `()` (apply_c at the empty tuple)
+     and the contractum's declared-unvalued `exists x{}` slot makes its RHS
+     SStuck (decision 3): at a NON-function body the row is sound vacuously
+     (stuck/stuck - the corpus shape); at a VLam body the lhs is the cons of
+     the applied body while the RHS stays stuck - measured probe heads E4/E5
+     (`Some (SOk (VTup [VInt 3]))` vs `Some SStuck`), recorded as a wall in
+     docs/RULES-AUDIT.md sec. 1: the contractum is the lowering shape, and
+     only the lowering (external IR) gives the x slot its value.
+
+   Still open after this increment (measured WALLs, probe README): general
+   `slots` (closeSlots destruct + None-arm stuck plumbing); the general CtxC
+   context family; opaque-continuation IterAll (after peeling the sides'
+   prim_total pattern matrices merge against DIFFERENT stuck values - the lhs
+   matches the continuation value, the RHS the whole pair tuple: a structural
+   wall, not fuel); and IterIf at a non-literal delay body - closeV recurses
+   into VDelay (`VDelay e => VDelay (closeE d rho e)`), so iter_step reads
+   `closeE 0 rho e1` while the contractum reads `e1`: closing general e1 needs
+   the closure identity `closeE 0 nil e = e` (or the rho-general closure
+   compatibility), a mutual Val/Expr induction this file does not yet carry.
+   A stuck-sibling firing family is also measured (probe E1-E3): the matcher's
+   HC_EqL decomposition fires IterFail at `B[C[fail]]` with an open-`None`-slot
+   sibling, but that body's denotation is SStuck (not SFail), so at those
+   instances the fired rewrite is not denotation-preserving - the soundness
+   lemmas here land at the value-sibling instance only (PLAN decision 27). *)
+
+Lemma RewSound_IterFail : forall (ic : IterComb) (rho : env) (e : Expr) (f : nat),
+  denE rho (Iter ic (Block nil Fail) e) (S (S (S f))) ≈ denE rho e (S (S f)).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterFail_Seq : forall (ic : IterComb) (rho : env) (c2 e : Expr) (f : nat),
+  denE rho (Iter ic (Block nil (Seq Fail c2)) e) (S (S (S (S f)))) ≈ denE rho e (S (S (S f))).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterFail_Eq : forall (ic : IterComb) (rho : env) (v : Val) (e : Expr) (f : nat),
+  denE rho (Iter ic (Block nil (Unify (Ret v) Fail)) e) (S (S (S (S f)))) ≈ denE rho e (S (S (S f))).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterAll : forall (rho : env) (v w : Val) (f : nat),
+  denE rho (Iter IAll (Block nil (Ret v)) (Ret w)) (S (S (S (S f))))
+    ≈ denE rho (prim_app PCons [Block nil (Ret v); Ret w]) (S (S (S (S (S f))))).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterAll_Glob : forall (rho : env) (v : Val) (g : ident) (f : nat),
+  denE rho (Iter IAll (Block nil (Ret v)) (Glob g)) (S (S (S (S f))))
+    ≈ denE rho (prim_app PCons [Block nil (Ret v); Glob g]) (S (S (S (S (S f))))).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterAll_Delay : forall (rho : env) (e1 : Expr) (w : Val) (f : nat),
+  denE rho (Iter IAll (Block nil (Ret (VDelay e1))) (Ret w)) (S (S (S (S f))))
+    ≈ denE rho (prim_app PCons [Block nil (Ret (VDelay e1)); Ret w]) (S (S (S (S (S f))))).
+Proof. intros. t1_norm; reflexivity. Qed.
+
+Lemma RewSound_IterIf : forall (rho : env) (v : Val) (e2 : Expr) (f : nat),
+  is_lit_val v = true ->
+  denE rho (Iter IIf (Block nil (Ret (VDelay (Ret v)))) e2) (S (S (S f)))
+    ≈ denE rho (Block nil (Block nil (Ret v))) (S (S (S f))).
+Proof.
+  intros rho v e2 f H.
+  apply equ_wbisim_subrelation. kernel_cbn.
+  repeat (first [ rewrite bind_sret_l | progress kernel_cbn ]).
+  (* iter_step read `closeE 0 rho (Ret v)` = Ret (closeV 0 rho v): the literal
+     close lemma applies to the read value, then once more to the re-close of
+     the value the contractum's Ret arm produces. *)
+  rewrite (closeV_lit rho v H). rewrite (closeV_lit rho v H).
+  reflexivity.
+Qed.
+
+Lemma RewSound_IterFor : forall (rho : env) (k : Z) (e : Expr) (f : nat),
+  denE rho (Iter IFor (Block nil (Ret (VInt k))) e) (S (S (S f)))
+    ≈ denE rho (Block [(TAny, @None Val)]
+        (prim_app PCons2 [TupE [Ret (VVar 0); Block nil (Ret (VInt k))]; e])) (S f).
+Proof. intros. t1_norm; reflexivity. Qed.
+
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -450,3 +554,5 @@ Print Assumptions RewSound_Prim2.
 Print Assumptions Bind_Br2_Dist_E.
 Print Assumptions Bind_Br2_Dist_W.
 Print Assumptions RewSound_IterChoice.
+Print Assumptions RewSound_IterFail.
+Print Assumptions RewSound_IterIf.

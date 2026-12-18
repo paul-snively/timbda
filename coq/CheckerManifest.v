@@ -47,9 +47,9 @@ Definition soundness_manifest : list (string * string * string * list string) :=
   ; ("RewGc1", "Gc1", "deferred", [])
   ; ("RewPromoteL", "PromoteL", "deferred", [])
   ; ("RewPromoteR", "PromoteR", "deferred", [])
-  ; ("RewIterFail", "IterFail", "deferred", [])
+  ; ("RewIterFail", "IterFail", "partial", ["RewSound_IterFail"; "RewSound_IterFail_Seq"; "RewSound_IterFail_Eq"])
   ; ("RewIterChoice", "IterChoice", "partial", ["RewSound_IterChoice"])
-  ; ("RewIterIf", "IterIf", "deferred", [])
-  ; ("RewIterAll", "IterAll", "deferred", [])
-  ; ("RewIterFor", "IterFor", "deferred", [])
+  ; ("RewIterIf", "IterIf", "partial", ["RewSound_IterIf"])
+  ; ("RewIterAll", "IterAll", "partial", ["RewSound_IterAll"; "RewSound_IterAll_Glob"; "RewSound_IterAll_Delay"])
+  ; ("RewIterFor", "IterFor", "partial", ["RewSound_IterFor"])
   ].

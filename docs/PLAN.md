@@ -1594,6 +1594,65 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         requires BOTH sides bind-headed with raw-wbisimilar heads, so the pull-up
         corner (decision 25(d)) needs its own chain closure; `RewSound_IterAll`/`IterFor`
         and the dotdot/iter-semantics re-entry remain M3 work.
+27. (2026-12-18) **The four unproven iter rows go sound AT THEIR FIRING INSTANCES
+    (probe docs/probes/p536/): eight instance lemmas in Denotation.v; the rows land
+    partial, with two firing families ruled WALL - the soundness vocabulary narrows,
+    the matcher does not gain a guard.**
+    Measurement-first against the semantics the rows are checked with (`denE`'s Iter
+    arm shares the Iter level's fuel with body AND continuation; `iter_step`: IAll
+    conses once - `prim_total PCons [body-value; cont-value]`, a value only when the
+    continuation value is a `VTup`; IFor applies the body value to `()` via
+    `apply_c`; IIf reads the delay body with the replacement reading; a `None`-slot
+    `Block` is `SStuck`, decision 3).  A 50-case fuel-pair sweep was run to WALL
+    (each peel over an opaque continuation is expensive; the sweep timed out,
+    recorded honestly), then end-state traces showed what the peel leaves on each
+    side, and only measured closures were landed, at measured fuel pairs (never
+    arithmetic):
+    (a) `RewSound_IterFail` (HC_Hole, S^3/S^2), `_Seq` (HC_SeqR, S^4/S^3), `_Eq`
+        (HC_EqL with a valued sibling, S^4/S^3) - comb general, slots nil,
+        continuation general; `RewSound_IterAll` (`Ret w`, S^4/S^5), `_Glob`
+        (S^4/S^5), `_Delay` (delay body + `Ret w`, S^4/S^5); `RewSound_IterIf` at a
+        literal-delay body (`is_lit_val v`, S^3/S^3 - the pinned
+        `iter_if_delay_shape` shape); `RewSound_IterFor` at a literal body (S^3/S^1,
+        continuation general - sound VACUOUSLY: neither side ever reads the
+        continuation).  Dialect: four rows deferred -> partial (audit split now
+        15/7/13; `rules-audit.py`, `rules-coqctor.py` and the tblgen-rocq status
+        rule each gained the dated 3-lemma-family allowance for partial rows;
+        qualified instance suffixes map to their base ctor row in all three lanes).
+    (b) Two firing families are measured NOT denotation-preserving and ruled as
+        walls, not repairs (eliminations, each against a measured head):
+        (i) IterFail at HC_EqL with an open-`None`-slot sibling - the body's
+        denotation is `SStuck` (probe obs E1-E3), the HC_EqL leg is the ONLY
+        decomposition and the matcher fires (KernelTest
+        `iter_fail_stuck_sibling_wall`), the contractum is the continuation.
+        Eliminated: a matcher guard (the evaluator would have to decide
+        non-termination semantically, against decision 26's decomposition facts);
+        dropping the firing (the valued-sibling instances are exactly what the
+        discharged lemmas use).  Ruled: firing legal (legality = pattern-matching),
+        soundness stated at the valued-sibling instance only.
+        (ii) IterFor at a `VLam` body - lhs is the cons of the applied body
+        (`Some (SOk (VTup [VInt 3]))`) vs the stuck `exists x{}` contractum
+        (`Some SStuck`); firing pinned as `iter_for_lam_body_wall`.  Eliminated:
+        changing `iter_step` (the apply-then-cons reading is the measured kernel
+        semantics the corpus pins); claiming the row sound generally.  Ruled: the
+        contractum is the LOWERING shape - only the dotdot/external-IR increment
+        gives the x slot a value - so the row's vocabulary stays the literal body
+        until then; this is exactly the C4/C1 boundary (decision 3) corner.
+    (c) Measured WALLs that keep the rows partial (recorded in the probe README,
+        none claimed): general `slots` everywhere; the opaque-continuation IterAll
+        form (after peeling, the sides' `prim_total` pattern matrices merge against
+        DIFFERENT stuck values - lhs the continuation value, rhs the whole pair
+        tuple: structural, not fuel); IterIf at a non-literal delay body (`closeV`
+        recurses into `VDelay`, so `iter_step` reads `closeE 0 rho e1` while the
+        contractum reads `e1` - closing it needs the closure identity
+        `closeE 0 nil e = e`, a mutual Val/Expr induction no generated `_ind`
+        scheme supplies; probe measurements with an admitted helper show the goal
+        closes WITH that identity: a plumbing gap, not an obstruction).
+    (d) Facts banked for the queue: `denE rho e 0 = sret SStuck` and `iter_step`
+        at fuel 0 make the minimum pairs structural (body chains must see
+        S-headed fuel); the cons-at-tuple reading of `prim_total PCons` is what
+        the dotdot lowering must agree with; the work-queue scheduler (T8 step 2)
+        remains next in the queue, untouched by this increment.
 
 ## 9. Known reference anchors
 

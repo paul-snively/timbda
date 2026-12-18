@@ -631,6 +631,46 @@ Example iter_decomp_ctor_order :
      (HC_SeqR HC_Hole Fail, Choice (Ret (VInt 1)) (Ret (VInt 2)))].
 Proof. reflexivity. Qed.
 
+(* ---------- iter-row soundness witnesses (probe docs/probes/p536/, 2026-12-18,
+   PLAN decision 27) ----------
+   The firings the RewSound_IterFail instance family discharges in coq/Denotation.v:
+   the direct hole (`iter_fail_direct`) and the HC_SeqR peel (`iter_fail_seqr_peel`)
+   are pinned above and land on the continuation; the HC_EqL peel with a valued
+   sibling joins them here.  Each lands on the continuation - which is what the
+   lemmas measure the denotation doing at the same instances (fuel pairs S^4/S^3
+   for the peels). *)
+Example iter_fail_eql_valued_sibling :
+  head_redex (Iter IFor (Block nil (Unify (Ret (VInt 7)) Fail)) (Ret (VInt 9))) =
+    Some (R_IterFail, Ret (VInt 9)).
+Proof. reflexivity. Qed.
+
+(* Measured NOT-sound firing family, pinned as a WALL witness (probe heads
+   E1-E3): at an open-`None`-slot sibling the body's denotation is SStuck, not
+   SFail - yet the HC_EqL leg is the ONLY decomposition and the matcher fires,
+   landing on the continuation.  Ruled in PLAN decision 27: the firing stays
+   legal (candidate legality is pattern-matching; a semantic guard would make
+   the evaluator decide non-termination); what narrows is the row's soundness
+   vocabulary - `RewSound_IterFail_Eq` states the valued-sibling instance. *)
+Example iter_fail_stuck_sibling_wall :
+  head_redex (Iter IAll
+                (Block nil (Unify (Block [(TInt, @None Val)] (Ret (VInt 9))) Fail))
+                (Ret (VInt 2))) =
+    Some (R_IterFail, Ret (VInt 2)).
+Proof. reflexivity. Qed.
+
+(* IterFor fires at a VLam body too (probe E4/E5: lhs = cons of the applied
+   body, contractum = the decision-3 stuck `exists x{}` block - a value/stuck
+   divergence).  The discharged vocabulary is the literal-body instance
+   (`RewSound_IterFor`, vacuous stuck/stuck); the x slot gets its meaning in
+   the lowering, not here. *)
+Example iter_for_lam_body_wall :
+  head_redex (Iter IFor (Block nil (Ret (VLam TAny (Ret (VInt 3))))) (Ret (VTup nil))) =
+    Some (R_IterFor,
+          Block [(TAny, @None Val)]
+            (prim_app PCons2 [TupE [Ret (VVar 0);
+                    Block nil (Ret (VLam TAny (Ret (VInt 3))))]; Ret (VTup nil)])).
+Proof. reflexivity. Qed.
+
 (* ---------- candidate bag of a normal form (choice = br2, no splitting under a
    bind: docs/RULES-AUDIT.md sec. 3.4) ----------
    Notation trap (measured): with `CTreeNotations` imported, the one-element list
