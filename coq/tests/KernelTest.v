@@ -524,6 +524,113 @@ Example norm_beta_body_constant :
     Block [(TAny, Some (VInt 7))] (Ret (VInt 3)).
 Proof. reflexivity. Qed.
 
+(* ---------- D3. Fig. 13 iter rows at an Iter root (T8 step 1, 2026-12-17;
+   probe docs/probes/p535/ measured every form below against the same machinery)
+   The pins record the matcher's measured behavior: ctor-order decomposition
+   search, guard refusal (HC_AppR), guard *search* (a failing SeqL cut moves to
+   the next ctor-order cut), IterFail-before-IterChoice on an ambiguous body,
+   no re-fire into the juxtaposed `block{b}` candidates (the loop's candidate
+   re-entry is the denotation's reading, not a row sequence), and the
+   comb-routed direct-fill rows.  Selected is not proved: these are head-table
+   selection pins; the rows' RewSound_* lemmas stay deferred (RULES-AUDIT sec. 1). *)
+
+(* IterFail: direct hole, and through a SeqR peel *)
+Example iter_fail_direct :
+  head_redex (Iter IAll (Block nil Fail) (Ret (VInt 1))) = Some (R_IterFail, Ret (VInt 1)).
+Proof. reflexivity. Qed.
+Example iter_fail_seqr_peel :
+  head_redex (Iter IAll (Block nil (Seq Fail (Ret (VInt 7)))) (Ret (VInt 1))) =
+    Some (R_IterFail, Ret (VInt 1)).
+Proof. reflexivity. Qed.
+
+(* IterChoice at the direct hole: one firing juxtaposes the two candidate iters
+   (the p534 printed form), and the candidates do NOT re-fire at fuel 2 - the
+   inner body is a `block{b}`, which the CtxC walk does not enter (probe c3f2) *)
+Example iter_choice_hole_one_step :
+  norm 1 (Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7))) =
+    Choice (Iter IAll (Block nil (Block nil (Ret (VInt 3)))) (Ret (VInt 7)))
+           (Iter IAll (Block nil (Block nil (Ret (VInt 1)))) (Ret (VInt 7))).
+Proof. reflexivity. Qed.
+Example iter_choice_no_refire_fuel2 :
+  norm 2 (Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7))) =
+    Choice (Iter IAll (Block nil (Block nil (Ret (VInt 3)))) (Ret (VInt 7)))
+           (Iter IAll (Block nil (Block nil (Ret (VInt 1)))) (Ret (VInt 7))).
+Proof. reflexivity. Qed.
+
+(* The SeqR-leg instance whose juxtaposed soundness the probe docs/probes/p534/
+   proved (k = HC_SeqR _ Fail, slots = nil, Abort-stated as a probe; landed as
+   `RewSound_IterChoice` only at the HC_Hole instance, Denotation.v): the same
+   shape the kernel selects *)
+Example iter_choice_seqr_leg :
+  norm 1 (Iter IAll (Block nil (Seq (Choice (Ret (VInt 3)) (Ret (VInt 1))) (Ret (VInt 7))))
+                (Glob xH)) =
+    Choice (Iter IAll (Block nil (Seq (Block nil (Ret (VInt 3))) (Ret (VInt 7)))) (Glob xH))
+           (Iter IAll (Block nil (Seq (Block nil (Ret (VInt 1))) (Ret (VInt 7)))) (Glob xH)).
+Proof. reflexivity. Qed.
+
+(* Guard refusal (HC_AppR fails leftChoiceFreeC) and the guard-search fallthrough
+   to the SeqR cut (SeqL fails, SeqR passes; Syntax.v HC_SeqL gates on the
+   choice-freeness of the *sibling*, which here is a Choice) *)
+Example iter_choice_appr_guard_refused :
+  head_redex (Iter IAll (Block nil (App (Choice (Ret (VInt 3)) (Ret (VInt 1)))
+                                        (Ret (VInt 2)))) (Ret (VInt 7))) = None.
+Proof. reflexivity. Qed.
+Example iter_choice_guard_search_seqr :
+  head_redex (Iter IAll (Block nil (Seq (Choice (Ret (VInt 1)) (Ret (VInt 2)))
+                                        (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7))) =
+    Some (R_IterChoice,
+          Choice (Iter IAll (Block nil (Seq (Block nil (Ret (VInt 1)))
+                                            (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7)))
+                 (Iter IAll (Block nil (Seq (Block nil (Ret (VInt 2)))
+                                            (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7)))).
+Proof. reflexivity. Qed.
+
+(* Ambiguity: `Seq (Choice ... ) Fail` admits both readings; ctor order (Eval.v
+   matcher section) picks IterFail.  Output-neutral at ≈: the choice candidates
+   both fail through the bind and collapse by Br2_Idem_W (Denotation.v). *)
+Example iter_fail_wins_ctor_order :
+  head_redex (Iter IAll (Block nil (Seq (Choice (Ret (VInt 3)) (Ret (VInt 1))) Fail))
+                        (Ret (VInt 7))) = Some (R_IterFail, Ret (VInt 7)).
+Proof. reflexivity. Qed.
+
+(* Direct-fill rows: IterIf is comb-pinned (a bare-ret body stays stuck - corpus
+   `iter_if_value_operand_is_stuck`); IAll treats a delay body as a value (c11);
+   the IterFor row declares its fresh None slot (c10, corpus `iter_ifor_fires`);
+   the IFor comb reaches IterChoice through the same guard-checked row (c12). *)
+Example iter_if_delay_shape :
+  norm 1 (Iter IIf (Block nil (Ret (VDelay (Ret (VInt 3))))) (Ret (VInt 0))) =
+    Block nil (Block nil (Ret (VInt 3))).
+Proof. reflexivity. Qed.
+Example iter_all_delay_body_is_a_value :
+  head_redex (Iter IAll (Block nil (Ret (VDelay (Ret (VInt 3))))) (Ret (VInt 1))) =
+    Some (R_IterAll,
+          prim_app PCons [Block nil (Ret (VDelay (Ret (VInt 3)))); Ret (VInt 1)]).
+Proof. reflexivity. Qed.
+Example iter_all_open_cons :
+  norm 1 (Iter IAll (Block nil (Ret (VInt 7))) (Glob xH)) =
+    prim_app PCons [Block nil (Ret (VInt 7)); Glob xH].
+Proof. reflexivity. Qed.
+Example iter_for_fresh_slot :
+  norm 1 (Iter IFor (Block nil (Ret (VInt 7))) (Glob xH)) =
+    Block [(TAny, @None Val)]
+      (prim_app PCons2 [TupE [Ret (VVar 0); Block nil (Ret (VInt 7))]; Glob xH]).
+Proof. reflexivity. Qed.
+Example iter_choice_fires_for_ifor_comb :
+  head_redex (Iter IFor (Block nil (Choice (Ret (VInt 1)) (Ret (VInt 2)))) (Ret (VInt 7))) =
+    Some (R_IterChoice,
+          Choice (Iter IFor (Block nil (Block nil (Ret (VInt 1)))) (Ret (VInt 7)))
+                 (Iter IFor (Block nil (Block nil (Ret (VInt 2)))) (Ret (VInt 7)))).
+Proof. reflexivity. Qed.
+
+(* The decomposition inventory itself (probe c13): ctor order puts the SeqL peel
+   (focus Fail) before the SeqR peel (focus the Choice), and `Block` is not a
+   leg (the block-wrapped candidates above are inert). *)
+Example iter_decomp_ctor_order :
+  decompCs (Seq (Choice (Ret (VInt 1)) (Ret (VInt 2))) Fail) =
+    [(HC_SeqL (Choice (Ret (VInt 1)) (Ret (VInt 2))) HC_Hole, Fail);
+     (HC_SeqR HC_Hole Fail, Choice (Ret (VInt 1)) (Ret (VInt 2)))].
+Proof. reflexivity. Qed.
+
 (* ---------- candidate bag of a normal form (choice = br2, no splitting under a
    bind: docs/RULES-AUDIT.md sec. 3.4) ----------
    Notation trap (measured): with `CTreeNotations` imported, the one-element list

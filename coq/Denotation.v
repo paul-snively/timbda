@@ -49,8 +49,10 @@
        EqTup1, Prim_n-ary, PrimFail_n-ary
      fuel rebudgeting (needs a fuel-monotonicity lemma):  Norm1 Norm2 Norm3
        Norm4 Norm5
-     iter/choice corner (CtxC context-hole matcher + an iter_step/closeSlots
-     computation lemma):  IterFail IterIf IterAll IterFor.  IterChoice
+     iter/choice corner (an iter_step/closeSlots computation lemma + the
+     context-family soundness; the evaluator-side CtxC matcher landed
+     2026-12-17 in Eval.v - T8 step 1 - which is selection, not this half):
+       IterFail IterIf IterAll IterFor.  IterChoice
      discharged 2026-12-17 at k = HC_Hole/slots = nil (the bind/br2
      interchange at ≈ - its named prerequisite - is proved as
      Bind_Br2_Dist_{E,W}); the rest of the IterChoice context family is

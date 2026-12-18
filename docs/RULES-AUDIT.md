@@ -31,8 +31,11 @@ The deferral *cause* is the reason class of § 3.
 for the named Fig. 10 rows; "M2"/"M3" = selection needs that milestone's machinery).  As of
 the M0 close-out (2026-11-18) the Fig. 8 rows `Subst`, `PromoteL`, `PromoteR` are selected
 at a `Block` root and `Gc1` is not; see § 1's `Count` note for what that does and does not
-license.  `IsEss` = the VERSE-RULES § 0/§ 4 Essential-Verse flag: 0 for every kernel
-row (Timbda-0 implements Core Verse only); the § 2 records carry it.
+license.  Dated amendment 2026-12-17 (T8 step 1, PLAN decision 26): the five Fig. 13 `Iter*`
+rows joined the head table with the CtxC matcher (`Eval.v` iter-matcher section, probe
+`docs/probes/p535/`) - selected, soundness still deferred, the same posture the Fig. 8 rows
+have carried since M0.  `IsEss` = the VERSE-RULES § 0/§ 4 Essential-Verse flag: 0 for every
+kernel row (Timbda-0 implements Core Verse only); the § 2 records carry it.
 
 | ctor | rule | fig | tier | IsEss | sel | T1 status | proof / deferral reason (class of § 3) |
 |---|---|---|---|---|---|---|---|
@@ -66,11 +69,11 @@ row (Timbda-0 implements Core Verse only); the § 2 records carry it.
 | `RewGc1` | Gc1 (kernel split of the paper's Gc) | 8 | 1 | 0 | no (M3/T1) | deferred | C1, plus the `dropSlot`/`shrinkE` reindexing computation lemma; the SCC (recursive-heap) form is the no-ctor record `Gc-Rec`, § 2. Stays unselected deliberately: without the reindexing lemma there is nothing to check the slot-shrinking against. ("no (M2)" resolved 2026-11-21: straight-line lowering has no dead-slot removal to do - PLAN § 8 decision 8d) |
 | `RewPromoteL` | PromoteL | 8 | **2** | 0 | **yes** (`R_PromoteL`, M0 close-out) | deferred | tier 2 by statement: `hp[v/x]` is restricted to the identity via `promote_hp_ok`; the general evolving-heap form is the M3/T1 obligation. Selected now (it is the row that closes a BetaL/BetaT `x = v`), so the C1 divergence is *reachable* from `head_redex`, not just latent |
 | `RewPromoteR` | PromoteR | 8 | **2** | 0 | **yes** (`R_PromoteR`, M0 close-out) | deferred | as PromoteL; kept separate because the paper rules out a swap rule (lines 425-428: `x = y` could loop) — the kernel tries the two directions as two independent matches for the same reason (`promote_dir`) |
-| `RewIterFail` | IterFail | 13 | 1 | 0 | no (M3) | deferred | **iter/choice corner (C4)**: context-hole matcher (CtxC walk) + an `iter_step`/`closeSlots` computation lemma |
-| `RewIterChoice` | IterChoice | 13 | 1 | 0 | no (M3) | **partial** (2026-12-17) | C4, and its ctrees-side content *is* the bind/br2 interchange — § 4.  Amended 2026-12-17: the interchange is proved (`Denotation.v` `Bind_Br2_Dist_E/W`, single-bind; `docs/probes/p534/` adds the double-bind `Bind_Br2_Dist2_E`), and `RewSound_IterChoice` discharges the juxtaposed row at `k = HC_Hole`, `slots = nil`.  Still deferred inside the row: general `slots` (`destruct (closeSlots rho slots)`; the None arm is the decision-3 stuck and needs ≈-level stuck plumbing) and the non-value left-prefix family (the pull-up shape, § 4).  Stays unselected: the guard `leftChoiceFreeC` is outside stock-DRR expressibility |
-| `RewIterIf` | IterIf | 13 | 1 | 0 | no (M3) | deferred | C4 |
-| `RewIterAll` | IterAll | 13 | 1 | 0 | no (M3) | deferred | C4 |
-| `RewIterFor` | IterFor | 13 | 1 | 0 | no (M3) | deferred | C4; its RHS also declares a `None` slot (C1 boundary) |
+| `RewIterFail` | IterFail | 13 | 1 | 0 | R_IterFail (2026-12-17) | deferred | **iter/choice corner (C4)**: context-hole matcher (CtxC walk) + an `iter_step`/`closeSlots` computation lemma.  Selected 2026-12-17 (T8 step 1): the evaluator's `decompCs`/`first_fail` walk supplies the matcher half; the `iter_step` lemma half stays deferred |
+| `RewIterChoice` | IterChoice | 13 | 1 | 0 | R_IterChoice (2026-12-17) | **partial** (2026-12-17) | C4, and its ctrees-side content *is* the bind/br2 interchange — § 4.  Amended 2026-12-17: the interchange is proved (`Denotation.v` `Bind_Br2_Dist_E/W`, single-bind; `docs/probes/p534/` adds the double-bind `Bind_Br2_Dist2_E`), and `RewSound_IterChoice` discharges the juxtaposed row at `k = HC_Hole`, `slots = nil`.  Still deferred inside the row: general `slots` (`destruct (closeSlots rho slots)`; the None arm is the decision-3 stuck and needs ≈-level stuck plumbing) and the non-value left-prefix family (the pull-up shape, § 4).  Amended the same day (T8 step 1): the row is now *selected* - the evaluator fires it with a guard-passing `first_choice` decomposition (probe p535 measures guard refusals and the guard-search fallthrough) - while the guard `leftChoiceFreeC` stays outside stock-DRR expressibility: evaluator selection and the DRR pattern lane are independent properties (§ 2 scope note) |
+| `RewIterIf` | IterIf | 13 | 1 | 0 | R_IterIf (2026-12-17) | deferred | C4.  Selected 2026-12-17 (T8 step 1); fires only at the comb-pinned `B[delay{e1}]` shape (`iter_if_value_operand_is_stuck` keeps its pin: a bare-`ret` body matches no arm) |
+| `RewIterAll` | IterAll | 13 | 1 | 0 | R_IterAll (2026-12-17) | deferred | C4.  Selected 2026-12-17 (T8 step 1); corpus pin amended the same day: `m0.texpr` `iter_all_shape_fires` measures the row's LHS firing and its cons contractum verbatim |
+| `RewIterFor` | IterFor | 13 | 1 | 0 | R_IterFor (2026-12-17) | deferred | C4; its RHS also declares a `None` slot (C1 boundary).  Selected 2026-12-17 (T8 step 1); `m2-det.texpr` `iter_ifor_fires` (was `iter_ifor_absent`) measures the cons2 contractum with the ctor's fresh `None` slot |
 
 **Count.**  15 discharged ctors + 3 partial ctors + 17 deferred ctors = 35.  (The partial
 rows: the 2 SCHEMA rows at their 1-ary/2-ary arities, and since 2026-12-17 `RewIterChoice`
@@ -95,6 +98,18 @@ visible, not as progress: a selected row without a soundness lemma is a strategy
 denotation does not yet license, which is why T8 (adequacy of `norm`) stays an M3
 obligation and why the corpus records the binding cases as `SStuck`-vs-value divergences
 instead of claiming agreement.
+
+**Count, amended 2026-12-17 (T8 step 1, PLAN decision 26).**  The status split
+15/3/17 is unchanged - selection is not proof, and no lemma moved.  What moved: the five
+Fig. 13 `Iter*` rows joined `selected_rows` (ranks 20-24, ctor order), so the generated
+list is 24 `RuleID`s of 27 standing in for 31 of the 35 ctor rows; 3 `RuleID`s are never
+selected (`R_Gc1`, `R_HpAlpha`, `R_LamAlpha`) and 4 ctor rows stay unfired by the head
+table (`Gc1`, `Float`, `HpAlpha`, `LamAlpha`).  Fired rewrite ctors are 29: the 13
+discharged plus 16 without a discharged `RewSound_*` - the earlier 11, plus the four
+deferred `Iter*` rows and `IterChoice`, whose partial lemma covers only its proved
+`k = HC_Hole` / `slots = nil` instance (§ 4).  Two of the fired iter rows are measured in
+the corpus (`iter_all_shape_fires` in `m0.texpr`, `iter_ifor_fires` in `m2-det.texpr`);
+`IterFail`/`IterChoice` firing shapes are pinned in `coq/tests/KernelTest.v` section D3.
 
 ## 2. Kernel-adjacent and Essential records (no `Rew` ctor at M0)
 

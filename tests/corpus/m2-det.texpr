@@ -212,11 +212,13 @@ case dotdot_negative_span
   norm (ret (tupv -3 -2 -1 0 1))
   why "det=probe (span materialisation with a negative start; m0.texpr never exercised lo < 0 with the fixed Z.leb guard). Expected by the same inclusive reading (line 459; oracle Haskell [-3..1]); Syntax.v seq_z is the kernel materialisation and its negative handling is *pinned here, not yet measured* - if a corner disagrees, the finding lands next to DEV-20 like the seq_z finding did."
 
-case iter_ifor_absent
-  head none
+case iter_ifor_fires
+  head r_iterfor
   expr (iter ifor (block ((tint)) (ret 1)) (ret 2))
-  norm (iter ifor (block ((tint)) (ret 1)) (ret 2))
-  why "Absence claim (m0.texpr already pins iall/iif deferral): every Fig. 13 row needs the CtxC context-hole machinery, the head table defers the whole Iter family (RULES-AUDIT sec. 5), and nothing in the M2 corpus may assume it fires. The slot list is left untouched."
+  norm (block ((tany)) (app (ret (primv pcons2)) (tup (tup (ret (var 0)) (block ((tint)) (ret 1))) (ret 2))))
+  cands (block ((tany)) (app (ret (primv pcons2)) (tup (tup (ret (var 0)) (block ((tint)) (ret 1))) (ret 2))))
+  cands_why "one candidate: the cons2 wrapper's own slot list is declared-empty (RewIterFor's fresh-index slot), so cand_bag's Block arm takes the open-block leaf branch and hands the whole term back once"
+  why "Dated amendment 2026-12-17 (T8 step 1, decision 26; renamed from iter_ifor_absent). The draft's absence claim was about the head table, and the head table changed: the Fig. 13 rows joined it with the CtxC matcher (Eval.v iter matcher; m0.texpr `iter_all_shape_fires`), so this `iter(for){B[1]}{e}` term is RewIterFor's left-hand side (Fig. 13 line 513) and now fires - head r_iterfor, contractum `Block [(tany) {}]. cons2[(0, B[1]), e]` verbatim (measured: Eval.v norm 24, probe docs/probes/p535/; the var 0 slot is the ctor's fresh-index slot, left unfilled). The M2-side claim it was written to guard SURVIVES on the checker plane, where it was always enforced: `det_check` rejects the Iter node by class (Checks.v G2; coq/tests/ChecksTest.v `iter_ifor_absent_det` still proves `= false`), so no M2 *lowering* claim may assume any iter row fires. Selection is not proof: the row's soundness lemma stays deferred (RULES-AUDIT sec. 1)."
 
 # ---------- group G: the flex queue - VC even/odd on the kernel side ----------
 # PLAN sec. 11 records VC's even/odd term (Ariola & Blom) as the queued

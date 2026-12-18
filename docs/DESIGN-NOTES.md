@@ -838,6 +838,11 @@ below are from the pinned toolchain (rocq-core 9.1.1, OCaml 4.14.4, pins `[toolc
   nullary constructor of `expr`), `primResult = PRes | PFail | PStuck`, and `ruleID` with all
   **27** row constructors, of which `selected_rows` exposes **19** as selectable by the head table
   (`corpus.py --summary` prints which of those 19 actually fired, and names the 8 never exercised).
+  Amended 2026-12-17 (T8 step 1): `selected_rows` exposes **24** - the five Fig. 13 `Iter*` tags
+  joined at ranks 20-24 - and the summary names 6 never exercised across the two corpus files
+  (`R_Gc1`, `R_IterFail`, `R_IterChoice`, `R_IterIf`, `R_HpAlpha`, `R_LamAlpha`; `R_IterAll` and
+  `R_IterFor` fire in m0/m2).  No extracted type shape changed: the iter matcher adds functions,
+  not constructors, so the `.mli` build gate is untouched.
 - `Extraction "timbda_eval.ml"` also emits `timbda_eval.mli`, so the build compiles the interface
   first (`ocamlc -c timbda_eval.mli`) and then `ocamlc -o corpus-run timbda_eval.ml driver.ml`.  That
   is not ceremony: the driver is then type-checked against the extracted signature, so a kernel change
@@ -913,11 +918,16 @@ minimum generated/extraction sizes, and § 4.2 records the compile error that wa
   is **not** re-tried (`eqtup1_single_element`'s normal form is the half-rebuilt
   `seq (ret unit) (ret (tupv unit))` at any fuel).  Expectations that mixed these up were the
   two initial corner failures; both were resolved on the corpus side, not on the kernel side.
-- Coverage note: 8 of the 27 `RuleID`s are never exercised (`R_Gc1`, `R_IterFail`, `R_IterChoice`,
-  `R_IterIf`, `R_IterAll`, `R_IterFor`, `R_HpAlpha`, `R_LamAlpha`) - the `Iter` rows and the
+- Coverage note (as of the M2 wiring; amended 2026-12-17): 8 of the 27 `RuleID`s were never
+  exercised (`R_Gc1`, `R_IterFail`, `R_IterChoice`, `R_IterIf`, `R_IterAll`, `R_IterFor`,
+  `R_HpAlpha`, `R_LamAlpha`) - the `Iter` rows and the
   alpha-conversion rows are not selectable by `Eval.v`'s head table at all (M2/M3 items), and `Gc1`
   is deliberately not selected (§ 9).  `corpus.py --summary` prints that list rather than hiding it,
   and it also prints which of the 19 selectable rows fired and how often.
+  Amended 2026-12-17 (T8 step 1): the `Iter` rows *are* selectable now; the corpus exercises
+  `R_IterAll` (m0) and `R_IterFor` (m2), leaving 6 never exercised - the alpha rows, `R_Gc1`, and
+  the three iter tags whose firing shapes are pinned in `KernelTest.v` section D3 rather than in
+  the corpus.
 
 ## 9. The Fig. 8 block rows and `cand_bag` (M0 close-out, measured 2026-11-19)
 
@@ -1005,6 +1015,36 @@ confirmation does not do, and what therefore stays in these notes rather than on
 
 **And what a `cands` assertion is not.**  It compares `Eval.v`'s candidate *list*, ordered: a claim
 about the evaluator's bag, not about `≈`-level candidate sets, and not `T8`.
+
+**Iter matcher strategy (added 2026-12-17, T8 step 1; probe `docs/probes/p535/`, pins
+`KernelTest.v` section D3).**  The Fig. 13 rows quantify `k : CtxC` inside the iter body, so the
+head table's iter arm supplies the decomposition through `decompCs`, and the same family of
+strategy questions the block walk above records applies here:
+
+- `decompCs` enumerates in `CtxC` constructor order: direct `HC_Hole` first, then the peels
+  `EqL`, `EqR`, `SeqL`, `SeqR`, `AppL`, `AppR`, each ctor's quantified side read first.  The row
+  then picks from the list: `IterFail` takes the first Fail focus, `IterChoice` the first
+  guard-passing Choice focus, and the direct-fill rows (`If`/`All`/`For`) match only a body that is
+  literally `Block slots (Ret ...)` - no CtxC at all.
+- `Block` is **not** a leg: the walk stops at a block boundary, matching the ctor quantification
+  (Syntax.v `CtxC`).  Measured consequence (p535 c3f2): `IterChoice`'s own `block{b1}` candidates
+  are inert to a re-fire at fuel 2 - the loop's candidate re-entry is the denotation's iter_step
+  reading (the deferred `RewSound_IterAll`/`IterFor` machinery), not a row sequence the evaluator
+  may invent here.
+- A failing `leftChoiceFreeC` guard *moves the search to the next ctor-order cut*; it never
+  re-opens a shallower one (measured: `HC_AppR` refusal ends the search; a SeqL refusal falls
+  through to the SeqR cut).
+- Row competition on one body follows ctor order: `Seq (Choice ... ) Fail` reads as `IterFail`.
+  The choice was between two readings the denotation identifies - the choice candidates both fail
+  through the bind and collapse by `Br2_Idem_W` - so the strategy is output-neutral at `≈`, but it
+  is still a strategy, not a paper claim.
+- The `VDelay` body routes by comb exactly as the ctors quantify: `IIf` takes its row; for
+  `IAll`/`IFor` a delay *is* a `Ret v` their ctors accept (measured c11: cons over the delay value).
+
+These are head-table selection decisions.  None of them licenses a soundness claim: the five rows
+fire with their `RewSound_*` lemmas deferred (RULES-AUDIT § 1, 2026-12-17 amendment), and the
+`all{1..4}`-style accumulation a full loop would produce belongs to the dotdot/iter-semantics
+increment, not to this one.
 
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 

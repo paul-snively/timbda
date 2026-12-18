@@ -163,8 +163,10 @@ is the run and the status files it wrote, not the paths.  Sequence and journal t
 **Does not:** prove `T8` (`Wbisim (denote (norm fuel e) f') (denote e f)`) — the corpus is a sample,
 the theorem is `Denotation.v`'s job, and `cands` claims are about the *evaluator's* candidate list,
 not about `≈`-level candidate sets.  It does exercise the `Subst`/`PromoteL`/`PromoteR` rows now
-(§ 9 of `docs/DESIGN-NOTES.md`), but not `Gc1` (deliberately unselected) nor the `Iter*` rows (Fig.
-13), both of which `--summary` lists as untouched.  It does not cover `Get`/`Put` events, nor open
+(§ 9 of `docs/DESIGN-NOTES.md`), and since 2026-12-17 (T8 step 1) also two of the `Iter*` rows -
+`R_IterAll` in m0 (`iter_all_shape_fires`) and `R_IterFor` in m2 (`iter_ifor_fires`), whose pins
+were amended from deferral claims to firing claims that day; `Gc1` (deliberately unselected) and
+the remaining iter tags stay on `--summary`'s untouched list.  It does not cover `Get`/`Put` events, nor open
 terms under a heap, nor division against the C++ runtime (only against the pinned Haskell oracle: the
 truncating-`/` claim has no citation, `docs/VERSE-RULES.md` § 3 DEV-5).  The third differential
 corner — the pinned `verse-semantics` `tester` running `.versetest` files — is the M3 item in
@@ -213,11 +215,15 @@ harness.
   and what `cand_bag_declared_block_is_a_leaf` and `cand_bag_choice_under_a_bind_is_one_candidate`
   record is that decision.  See `docs/DESIGN-NOTES.md` § 9.
 - **Which shapes the head table deliberately does not reach.**  `iter_all_shape_matches_but_deferred`
-  is a case whose term is exactly `RewIterAll`'s left-hand side, and the corpus asserts `head none`:
-  the row exists in `Rewriting.v` but is not selectable by `Eval.v`'s head table (M2/M3 work), which
+  was a case whose term is exactly `RewIterAll`'s left-hand side, and the corpus asserted `head none`:
+  the row exists in `Rewriting.v` but was not selectable by `Eval.v`'s head table (M2/M3 work), which
   is the kind of absence a corpus can only record if it is written from the rules rather than from
-  the evaluator.  `Gc1` is likewise not selected on purpose (no `dropSlot`/`shrinkE` reindexing lemma
-  exists to check it against).
+  the evaluator.  Dated amendment 2026-12-17 (T8 step 1, decision 26): the head table changed, and
+  the corpus caught it exactly as designed - the case is now `iter_all_shape_fires` (`head
+  r_iterall`, cons contractum pinned), with the surviving absence pins rewritten to their structural
+  reasons (`iter_rows_need_block_body`, `iter_if_value_operand_is_stuck`: bodies that are not
+  `Block`, so no arm matches).  `Gc1` is likewise not selected on purpose (no `dropSlot`/`shrinkE`
+  reindexing lemma exists to check it against).
 - **Half-open vs closed normal forms.**  `norm1_then_seq_drops_the_value` and
   `eqtup1_single_element` document § 3's rule 1 vs rule 2 with two adjacent cases.
 
@@ -246,7 +252,10 @@ The first M2 artifact, per decision 6's ritual: 29 cases carrying the four M2 ga
 were derived by hand from the rule text (docs/VERSE-RULES.md sec. 2-5), already-pinned m0.texpr
 cases, pinned oracle citations, and kernel header comments - **before either engine ran against
 the file**.  The Python reader parses it (29 cases, 7 candidate-bag claims, `R_Prim` x11,
-`R_Seq` x3, `R_Norm5` x2, `R_Norm4` x1; 12 deliberate `head none` claims).
+`R_Seq` x3, `R_Norm5` x2, `R_Norm4` x1; 12 deliberate `head none` claims).  Amended 2026-12-17
+(T8 step 1): `iter_ifor_absent` became `iter_ifor_fires` - 8 candidate-bag claims, `R_IterFor` x1,
+11 `head none` claims; the `det=` verdict tally is untouched (the Iter node is still rejected by
+`det_check`'s G2, which is a checker-plane claim, not a head-table claim).
 
 Wiring (2026-11-22): `flake.nix` parameterizes both corner builders by spec file
 (`mkCorpusCoqCorner` / `mkCorpusOcamlCorner`, defined in the packages `let`), instantiates the
@@ -288,7 +297,9 @@ belongs to M3/T1.
 The corpus's `det=` classifications - the ones that live inside the `why` strings and are therefore
 read by no machinery at all - now have a Gallina-side mirror: `coq/tests/ChecksTest.v` states each of
 the 29 verdicts as a `det_check` fact over the same expression, plus the nine `norm` pins and the
-seven candidate-bag claims (§ 8's `cands`/`cands_why` fields).  It is a *mirror*, not a third corner:
+seven candidate-bag claims (§ 8's `cands`/`cands_why` fields; 10 and 8 since the 2026-12-17
+`iter_ifor_fires` amendment, whose pins are plain evaluations - the term is G2-rejected while its
+row fires in the head table).  It is a *mirror*, not a third corner:
 `corpus.py` and `driver.ml` remain the only readers of `tests/corpus/*.texpr`, the two corners stay
 the only place a corpus claim is executed against the evaluator, and nothing here changed the corner
 or check text (docs/DESIGN-NOTES.md § 12 records what the mirror measured - 17 accept / 12 reject, the

@@ -11,8 +11,9 @@
    Verdict tally, as the corpus states it: 17 accept (the nine Group A sign-matrix
    rows, Group C's EqK1 row, the five Group D out-of-order rows, and Group F's two
    `dotdot` span rows) and 12 reject (Group C's EqK2 row and its `norm4_revisit_partial`
-   probe, Group E's five rejection witnesses, Group F's `iter_ifor_absent` absence claim,
-   and the four Group G flex probes).  The rejects
+   probe, Group E's five rejection witnesses, Group F's `iter_ifor_absent_det` node-class
+   rejection (amended 2026-12-17: the iter row now fires in the head table; the det_check
+   rejection stands at G2), and the four Group G flex probes).  The rejects
    split the way decision 8 splits them: a `Choice`/`Fail`/`Iter` node (8b, node
    class), an open block (8a, fragment boundary), a `Div-0` or unequal-literal
    unification (8b, guaranteed stuck or guaranteed fail).
@@ -25,7 +26,10 @@
    through `T4_eval`, so it is the theorem doing the work, not a computation of the
    bag; the two bag pins on *rejected* terms are plain evaluations of `cand_bag`,
    which is exactly what the corpus says they are: the evaluator's bag, not a
-   determinate fragment.
+   determinate fragment.  (Amended 2026-12-17, T8 step 1: Group F's `iter_ifor_fires`
+   pair adds a tenth norm pin and an eighth bag pin, again plain evaluations - the
+   term is G2-rejected while the iter row *fires* in the head table, and the pins
+   record both facts.)
 
    Fuel is the corpus default (`defaults fuel 24`).  No `Admitted` here, and the
    `Print Assumptions` block at the end prints the checker's own axiom status at
@@ -327,10 +331,33 @@ Example dotdot_negative_span_norm :
     Ret (VTup [VInt (-3); VInt (-2); VInt (-1); VInt 0; VInt 1]).
 Proof. reflexivity. Qed.
 
-(* Iter family absent from the head table (RULES-AUDIT § 5): G2 rejects the node, so
-   nothing in M2 may assume a Fig. 13 row fires. *)
+(* Iter node rejected by class (Checks.v G2), amended 2026-12-17: the Fig. 13 rows
+   joined the kernel head table on T8 step 1 (Eval.v iter matcher), so the absence
+   this pin guards lives at the *checker* plane, not the head table: G2 still rejects
+   the node before any row is discussed, so nothing in M2 may assume a Fig. 13 row
+   reaches a lowering.  The evaluator-side firing is pinned in the corpus
+   (m2-det.texpr `iter_ifor_fires`, m0.texpr `iter_all_shape_fires`). *)
 Example iter_ifor_absent_det :
   det_check (Iter IFor (Block [(TInt, @None Val)] (Ret (VInt 1))) (Ret (VInt 2))) = false.
+Proof. reflexivity. Qed.
+
+(* 2026-12-17 (T8 step 1): the same term is now *evaluated* by the kernel - the
+   corpus pin `iter_ifor_fires` claims the firing and the contractum.  These two
+   pins mirror that claim as plain evaluations of norm / cand_bag (the term stays
+   G2-rejected above; the bag is the evaluator's bag, not the fragment's). *)
+Example iter_ifor_fires_norm :
+  norm 24 (Iter IFor (Block [(TInt, @None Val)] (Ret (VInt 1))) (Ret (VInt 2))) =
+    Block [(TAny, @None Val)]
+      (App (Ret (VPrim PCons2))
+         (TupE [TupE [Ret (VVar 0); Block [(TInt, @None Val)] (Ret (VInt 1))];
+                 Ret (VInt 2)])).
+Proof. reflexivity. Qed.
+Example iter_ifor_fires_bag :
+  cand_bag (norm 24 (Iter IFor (Block [(TInt, @None Val)] (Ret (VInt 1))) (Ret (VInt 2)))) =
+    Block [(TAny, @None Val)]
+      (App (Ret (VPrim PCons2))
+         (TupE [TupE [Ret (VVar 0); Block [(TInt, @None Val)] (Ret (VInt 1))];
+                 Ret (VInt 2)])) :: nil.
 Proof. reflexivity. Qed.
 
 (* ---------- group G: the flex probes - the even/odd limbs the kernel denies ---- *)

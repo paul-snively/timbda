@@ -321,23 +321,25 @@ case block_slots_are_untouched
   norm (block ((tint) (tany unit)) fail)
   why "A Block root fires only when the Fig. 8 walk finds a redex inside the body; here the body is `ret true ; fail` - a value and a Fail, with no slot variable to read and no declared slot to bind - so the walk selects nothing (HpAlpha/LamAlpha never fire either: de Bruijn renames trivially) and the body normalizes underneath by R_Seq while the slot list is left alone."
 
-case iter_rows_never_selected
+case iter_rows_need_block_body
   head none
   expr (iter iall (ret (tupv 1)) (ret 2))
   norm (iter iall (ret (tupv 1)) (ret 2))
-  why "Every Fig. 13 row matches `Iter ic (Block slots ...) e` - the body has to be a block - and Eval.v defers all of them anyway (they need the CtxC context-hole matcher; their soundness is the admitted family, docs/RULES-AUDIT.md sec. 5). Here the head table selects nothing and the branches are values, so the term is its own normal form."
-
-case iter_all_shape_matches_but_deferred
-  head none
+  why "Renamed 2026-12-17 from iter_rows_never_selected (T8 step 1: the Fig. 13 rows joined the head table - Eval.v iter matcher, probe docs/probes/p535/). The claim survives for the structural reason the M0 text already stated: every iter row quantifies its body as a Block - `iter(ic){B[C[...]]}{e}` - and this body is a bare `ret`, so no arm matches at the Iter root, the branches are values, and the term is its own normal form. Selection is now a fact about rows, not about the family."
+ 
+case iter_all_shape_fires
+  head r_iterall
   expr (iter iall (block ((tint)) (ret 1)) (ret 2))
-  norm (iter iall (block ((tint)) (ret 1)) (ret 2))
-  why "This shape is exactly RewIterAll's left-hand side (iter(all){B[v]}{e} -> cons[B[v], e], Fig. 13 line 512), but the head table defers the whole iter family: those rows need the CtxC context-hole matcher, so the kernel selects no redex here and the term is its own normal form. The slot list is untouched by normalization (Block's slots are not subterms the evaluator descends into)."
+  norm (app (ret (primv pcons)) (tup (block ((tint)) (ret 1)) (ret 2)))
+  cands (app (ret (primv pcons)) (tup (block ((tint)) (ret 1)) (ret 2)))
+  cands_why "one candidate: cand_bag's catch-all arm hands the whole cons application back (measured, probe docs/probes/p535/). The inner block's slot is declared-empty, so cand_bag's Block arm would take the open-leaf branch there too - but the candidate root is the App, and open blocks are not read through (decision 8a keeps them out of valued bags)."
+  why "Renamed 2026-12-17 from iter_all_shape_matches_but_deferred; dated amendment the same day (T8 step 1, decision 26). The shape is RewIterAll's left-hand side (iter(all){B[v]}{e} -> cons[B[v], e], Fig. 13 line 512) and the head table now fires it: head r_iterall, contractum prim_app PCons [Block [(tint) {}]; ret 2] verbatim (measured: Eval.v norm 24). The cons stays open at every fuel: its TupE operand carries an open block, the R_Prim arm demands a ret-list operand, so nothing fires below the root and the term is its own normal form at fuel 24. Soundness of the row remains deferred (RULES-AUDIT sec. 1/5): the row is selected without its RewSound_* lemma, exactly like the Fig. 8 rows since M0."
 
 case iter_if_value_operand_is_stuck
   head none
   expr (iter iif (ret 1) (ret 2))
   norm (iter iif (ret 1) (ret 2))
-  why "Same deferral, with a value on the iter body: RewIterIf matches the `if x = delay ...` shape only, and no iter row is in Eval.v's head table at all, so nothing fires anywhere in this term."
+  why "Still stuck after T8 step 1: RewIterIf matches the block-wrapped `B[delay{e1}]` shape only (its ctor quantifies `Block slots (Ret (VDelay e1))`), and this body is a bare `ret` - no Block, no arm. The M0 deferral language ('no iter row in the head table at all') is superseded 2026-12-17: the rows exist now; this term is stuck because it matches none."
 
 # ---------- Fig. 8: slot completion at a Block root (Subst / PromoteL / PromoteR) --
 # These rows fire *inside* a block body: `head_redex (Block slots body)` searches that

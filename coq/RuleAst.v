@@ -30,4 +30,5 @@ Inductive RuleID : Type :=
 Definition selected_rows : list RuleID :=
   [ R_Seq; R_Norm1; R_Norm2; R_Norm3; R_Norm4; R_Norm5; R_EqK1; R_EqK2;
   R_EqTup1; R_EqTup2; R_EqFail; R_BetaL; R_BetaT; R_BetaT0; R_Prim;
-  R_PrimFail; R_Subst; R_PromoteL; R_PromoteR].
+  R_PrimFail; R_Subst; R_PromoteL; R_PromoteR; R_IterFail; R_IterChoice;
+  R_IterIf; R_IterAll; R_IterFor].

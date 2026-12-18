@@ -19,12 +19,17 @@
      Subst, PromoteL, PromoteR    (Fig. 8, "slot completion" section below:
         they fill the `x{}` slots beta-l/beta-t declare, which is what turns a
         beta canonical form from decision 3's SStuck into a value)
+      IterFail, IterChoice, IterIf, IterAll, IterFor (Fig. 13, joined
+         2026-12-17 - T8 step 1, probe docs/probes/p535/; the `B[C[...]]`
+         decomposition the ctors quantify over is supplied by the "iter
+         matcher" section below)
    Never selected: the identity rows HpAlpha/LamAlpha (renaming is
-   representation-trivial under de Bruijn, Rewriting.v), Gc1 (Fig. 8: the
-   dropSlot/shrinkE reindexing computation lemma is its own audit row) and the
-   iter rows IterFail/IterChoice/IterIf/IterAll/IterFor (Fig. 13; their
-   context-hole matchers need the CtxC walk and their soundness is the admitted
-   corner - see Denotation.v header).
+   representation-trivial under de Bruijn, Rewriting.v) and Gc1 (Fig. 8: the
+   dropSlot/shrinkE reindexing computation lemma is its own audit row).
+   Selection is not proof: the iter rows fire with their soundness still in
+   the corner family (RewSound_IterChoice covers the measured instances,
+   probe p534; the rest deferred) - exactly the state the Fig. 8 rows have
+   carried since M0.
 
    The Eq branch uses exactly the root taxonomy of Rewriting.v (root_mismatch /
    no_eq_rule_pair) and the literal equality lit_eqb of Semantics.v, so the
@@ -226,9 +231,119 @@ Definition block_redex (slots : list (Ty * option Val)) (body : Expr)
   | None => None
   end.
 
+(* ---------- iter matcher (Fig. 13 `B[C[...]]` decomposition; landed 2026-12-17,
+   T8 step 1, probe docs/probes/p535/) ----------
+   The Fig. 13 ctors (RewRules.v) quantify `k : CtxC` inside the iter body:
+   `Iter ic (Block slots (fillC k focus)) e` with focus = Fail (IterFail), a
+   guard-passing Choice (IterChoice), or - for the direct-fill rows If/All/For
+   - no context at all: `Block slots (Ret ...)`.  The matcher enumerates the
+   fillC decompositions of the body and lets the rows pick from the list.
+
+   Strategy, recorded as a kernel decision (docs/DESIGN-NOTES.md sec. 9 family,
+   not a paper claim):
+   * decompCs enumerates in CtxC ctor order - direct (HC_Hole) first, then the
+     peels EqL, EqR, SeqL, SeqR, AppL, AppR - each ctor's quantified side read
+     first, recursion into the other.  `Block` is NOT a leg: the walk stops at
+     it, matching the ctor quantification (Syntax.v CtxC), which is what makes
+     IterChoice's `block{b1}` candidates inert to a re-fire (measured, probe
+     p535 c3f2): the loop's candidate re-entry is the denotation's iter_step
+     reading, not a row sequence.
+   * IterFail takes the FIRST decomposition whose focus is Fail; IterChoice
+     the first whose focus is a Choice AND whose context passes leftChoiceFreeC
+     - a guard-failing cut moves the search to the next ctor-order cut; it
+     never re-opens a shallower one.
+   * Row competition at the same body follows ctor order (IterFail before
+     IterChoice): a body like `Seq (Choice a b) Fail` takes the IterFail
+     reading. Denotationally output-neutral - at ≈ the choice candidates both
+     fail through the bind and collapse by Br2_Idem_W (Denotation.v; the same
+     interchange family as probe p534), so the strategy picks between two
+     readings the denotation identifies.
+   * The VDelay shape routes by comb exactly as the ctors quantify: IIf takes
+     the IterIf row; IAll/IFor treat `delay{e1}` as the value `Ret v` their
+     rows accept (measured c11: cons over the delay value). *)
+
+Fixpoint decompCs (e : Expr) : list (CtxC * Expr) :=
+  match e with
+  | Fail => [(HC_Hole, Fail)]
+  | Choice _ _ => [(HC_Hole, e)]
+  | Unify e1 e2 =>
+      map (fun kr => (HC_EqL e1 (fst kr), snd kr)) (decompCs e2)
+      ++ map (fun kr => (HC_EqR (fst kr) e2, snd kr)) (decompCs e1)
+  | Seq e1 e2 =>
+      map (fun kr => (HC_SeqL e1 (fst kr), snd kr)) (decompCs e2)
+      ++ map (fun kr => (HC_SeqR (fst kr) e2, snd kr)) (decompCs e1)
+  | App e1 e2 =>
+      map (fun kr => (HC_AppL e1 (fst kr), snd kr)) (decompCs e2)
+      ++ map (fun kr => (HC_AppR (fst kr) e2, snd kr)) (decompCs e1)
+  | _ => nil
+  end.
+
+(* first decomposition whose focus is Fail *)
+Fixpoint first_fail (ks : list (CtxC * Expr)) : option CtxC :=
+  match ks with
+  | nil => None
+  | (k, Fail) :: rest => Some k
+  | _ :: rest => first_fail rest
+  end.
+
+(* first decomposition whose focus is a Choice AND whose context passes
+   leftChoiceFreeC (Syntax.v, Fig. 7 lines 381-386 + the AppR kernel
+   extension) *)
+Fixpoint first_choice (ks : list (CtxC * Expr)) : option (CtxC * Expr * Expr) :=
+  match ks with
+  | nil => None
+  | (k, Choice e1 e2) :: rest =>
+      if leftChoiceFreeC k then Some (k, e1, e2) else first_choice rest
+  | _ :: rest => first_choice rest
+  end.
+
+(* the direct-fill rows: body is exactly `Block slots (Ret ...)`, no CtxC.
+   The VDelay arm shadows the Ret v arm for the IIf comb only; for IAll/IFor
+   a delay value IS a `Ret v` their ctors accept. *)
+Definition iter_direct (ic : IterComb) (slots : list (Ty * option Val))
+    (body cont : Expr) : option (RuleID * Expr) :=
+  match body with
+  | Ret (VDelay e1) =>
+      match ic with
+      | IIf => Some (R_IterIf, Block nil (Block slots e1))
+      | IAll => Some (R_IterAll, prim_app PCons [Block slots (Ret (VDelay e1)); cont])
+      | IFor => Some (R_IterFor, Block [(TAny, @None Val)]
+                           (prim_app PCons2 [TupE [Ret (VVar 0);
+                                   liftE 1 0 (Block slots (Ret (VDelay e1)))];
+                                   liftE 1 0 cont]))
+      end
+  | Ret v =>
+      match ic with
+      | IAll => Some (R_IterAll, prim_app PCons [Block slots (Ret v); cont])
+      | IFor => Some (R_IterFor, Block [(TAny, @None Val)]
+                           (prim_app PCons2 [TupE [Ret (VVar 0);
+                                   liftE 1 0 (Block slots (Ret v))];
+                                   liftE 1 0 cont]))
+      | IIf  => None
+      end
+  | _ => None
+  end.
+
+(* The row order is the RewRules.v ctor order (IterFail, IterChoice, IterIf,
+   IterAll, IterFor); every RHS is the ctor's own right-hand side, verbatim. *)
+Definition iter_redex (ic : IterComb) (slots : list (Ty * option Val))
+    (body cont : Expr) : option (RuleID * Expr) :=
+  match first_fail (decompCs body) with
+  | Some _ => Some (R_IterFail, cont)
+  | None =>
+    match first_choice (decompCs body) with
+    | Some (k, e1, e2) =>
+        Some (R_IterChoice,
+              Choice (Iter ic (Block slots (fillC k (Block nil e1))) cont)
+                     (Iter ic (Block slots (fillC k (Block nil e2))) cont))
+    | None => iter_direct ic slots body cont
+    end
+  end.
+
 (* Head redex table.  Arm order: Fig. 12 structural rows first (they de-clutter
    before any value matching), then the Fig. 9 taxonomy, then Fig. 11 beta, then
-   Fig. 10 delta, then the Fig. 8 slot-completion walk at a Block root.  Returns
+   Fig. 10 delta, then the Fig. 8 slot-completion walk at a Block root, then the
+   Fig. 13 iter arm at an Iter root (records' rank 20-24).  Returns
    the selected rule tag and the rewritten term. *)
 
 Definition head_redex (e : Expr) : option (RuleID * Expr) :=
@@ -276,6 +391,8 @@ Definition head_redex (e : Expr) : option (RuleID * Expr) :=
       end
   (* ---- Fig. 8: slot completion *inside* a block body (Subst / PromoteL / R) ---- *)
   | Block slots body => block_redex slots body
+  (* ---- Fig. 13: iteration rows at an Iter root (CtxC matcher above) ---- *)
+  | Iter ic (Block slots body) cont => iter_redex ic slots body cont
   | _ => None
   end.
 
@@ -317,9 +434,11 @@ Fixpoint norm (fuel : nat) (e : Expr) : Expr :=
        else - including a choice sitting under a `Seq`, an `=` or an `Iter`.
 
    Not splitting under Seq/= is not an oversight: moving a choice across a bind *is*
-   the interchange law IterChoice's ctrees-side content stands for, and that law is
-   deferred (docs/RULES-AUDIT.md sec. 3.4).  So `cand_bag` claims only what the
-   kernel has rules for, and the corpus asserts it case by case. *)
+   the interchange law IterChoice's ctrees-side content stands for - kernel-side
+   since 2026-12-17 as `Bind_Br2_Dist_W` (Denotation.v; probe docs/probes/p534/),
+   and the juxtaposed row now fires it at an Iter root.  A firing row is still not
+   a reading: `cand_bag` claims only what the kernel has rules for on the normal
+   form, and the corpus asserts it case by case. *)
 
 Fixpoint all_slots_valued (slots : list (Ty * option Val)) : bool :=
   match slots with
@@ -340,8 +459,8 @@ Fixpoint cand_bag (e : Expr) : list Expr :=
 
 (* The strategy table for the M1 audit docs: which ctor rows the head table
    actually selects (R_Prim/R_PrimFail stand in for the named Fig. 10 rows;
-   R_HpAlpha/R_LamAlpha/Gc1 never fire; the iter rows wait for the M3 CtxC matcher
-   machinery).  Selection is not proof: R_BetaL/R_BetaT/R_Subst/R_PromoteL/
+   R_HpAlpha/R_LamAlpha/Gc1 never fire; the iter rows joined the head table on
+   2026-12-17 with the CtxC matcher (T8 step 1, probe docs/probes/p535/).  Selection is not proof: R_BetaL/R_BetaT/R_Subst/R_PromoteL/
    R_PromoteR are selected while their RewSound_* lemmas stay deferred, which the
    audit table records row by row (docs/RULES-AUDIT.md sec. 1 `sel` column).
    The list itself is generated now: `selected_rows` rides coq/RuleAst.v,

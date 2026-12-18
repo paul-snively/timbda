@@ -62,9 +62,11 @@
           class (wtn_choice_dup_two_entries - br2 idempotence identifies some
           bags, but the checker never inspects candidates); fail has no value
           witness (wtn_fail_root_no_value); Glob is the M4 host layer (the
-          Semantics.v Glob arm is SStuck); the Fig. 13 iter family is deferred
-          at the head table (Eval.v header) and iter_ifor_absent pins that no
-          M2 claim may assume it fires;
+          Semantics.v Glob arm is SStuck); the Fig. 13 iter family joined the
+          kernel head table on 2026-12-17 (Eval.v iter matcher, T8 step 1), but
+          G2 rejects the Iter *node* before any row is discussed: the
+          `iter_ifor_absent_det` pin (ChecksTest.v) records that no M2 lowering
+          claim may assume an iter row fires in the checked fragment;
      (G3) closed blocks only (decision 8a): every slot `Some`, and every slot
           value is an integer literal or a variable.  Open blocks are the
           admitted Tier-2 M3/T1 completion story (RewPromoteL/RewSubst general

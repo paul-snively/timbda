@@ -1536,6 +1536,65 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         unblocked; Q-001/Q-002 (docs/VERSE-QUESTIONS.md) remain owed by the Verse side
         before M3 lowering claims complete.
 
+26. (2026-12-17) **T8 step 1 - the Fig. 13 rows join the evaluator (probe
+    docs/probes/p535/): a CtxC decomposition matcher makes all five iter rows
+    selectable; selection is recorded as strategy, not licensed as proof.**
+    Chosen over the decision-18 hint-queue drawer because decision 25's juxtaposed
+    statements pin the RHS forms this arm applies; the drawer stays queued.
+    (a) Kernel: `decompCs`/`first_fail`/`first_choice`/`iter_direct`/`iter_redex` in
+        Eval.v + one `Iter ic (Block slots body) cont` arm in `head_redex` before
+        the catch-all.  Every contractum is the ctor's own RHS verbatim (RewRules.v);
+        the draft wrapper measured landing-exact (14 cases, hand-verified against the
+        installed kernel before landing).  Strategy facts, each measured (p535 c1-c13,
+        pinned in KernelTest.v section D3): ctor-order decomposition (`Block` is not a
+        leg); IterFail-before-IterChoice on `Seq (Choice ...) Fail` - output-neutral
+        at `≈` because the candidates collapse by `Br2_Idem_W`; guard refusal ends
+        the search at `HC_AppR`, a SeqL refusal falls through to the SeqR cut (guard
+        *search*, no reopening of shallower cuts); the juxtaposed `block{b}` candidates
+        do NOT re-fire at fuel 2 (loop re-entry belongs to the deferred iter
+        semantics, not to a row sequence); `IIf` is comb-pinned while `IAll`/`IFor`
+        read a delay body as a value.
+    (b) Selection arithmetic (dialect flip, ranks 20-24, ctor order): `selected_rows`
+        19 -> 24 of 27; never-selected tags 8 -> 3 (Gc1/HpAlpha/LamAlpha); selected
+        ctor rows 26 -> 31; the five iter STATUS cells stay deferred (IterChoice
+        partial) - the flip is selection-only, exactly the posture RULES-AUDIT § 1's
+        "selected vs discharged" note already records for the Fig. 8 rows.
+        `rules-audit.py`'s DRR-coverage scope was tightened the honest way in the same
+        landing: a discharged/partial row selected but patternless is exempt only when
+        its pdll lane is EXPLICITLY registered (`pattern = "pdll"`), which is the fact
+        the 2026-12-17 IterChoice note already stated - the gate caught the gap before
+        the scope edit, and the DRR evidence `TimbdaCanonicalization.cpp.inc` is
+        untouched (pattern surface unchanged).
+    (c) Corpus amendments (dated, expectations measured against the landed kernel,
+        not from its output post hoc): m0 `iter_all_shape_fires` (was
+        `..._matches_but_deferred` - `head r_iterall`, cons contractum pinned,
+        singleton bag), `iter_rows_need_block_body` (was `iter_rows_never_selected` -
+        survives on the structural reason: a bare-`ret` body matches no arm),
+        `iter_ifor_fires` in m2 (was `iter_ifor_absent` - cons2 contractum with the
+        ctor's fresh `None` slot; the M2-side claim survives on the checker plane:
+        `det_check` still rejects the Iter node at G2, `iter_ifor_absent_det` still
+        proves false).  ChecksTest.v mirrors the new pins (10 norm + 8 bag).
+        `ChecksTest` Group F, `Checks.v` G2's note, `tools/corpus/README.md` sec. 5/8
+        and `DESIGN-NOTES.md` sec. 8/9 carry dated amendments; the corpus-as-regression-
+        net design worked as designed: the OLD pins contradict the flipped kernel
+        (measured directly with the landed arms), and each stale claim was rewritten
+        to its surviving reason rather than deleted.
+    (d) Audit/toolchain: generated artifacts re-emitted (RuleAst.v `selected_rows` 24;
+        RewRules.v/CheckerManifest.v byte-identical - selection rides the AST group,
+        not the ctor emission); `rules-audit.py` counts 24/27/3 + 31 ctor rows;
+        `rules-coqctor.py` rank-derived check agrees; the bazel-lane source-hash pin
+        re-issued for the `.td` edit (audit-metadata + selection only; tags
+        `never-fired:M3` -> `fired:M3`).  No extraction-surface change: the matcher
+        adds functions, not constructors, so the `.mli` compile gate is untouched.
+    (e) Queued next (unchanged queue, with two facts learned here): the work-queue
+        scheduler (T8 step 2) needs to interleave with the iter arm - a `Choice` under
+        the kernel still does NOT split under normalization, and `cand_bag` on the new
+        normal forms is a singleton catch-all/open-leaf, so no candidate growth is
+        claimed anywhere in this increment; `bind_chain_gen` (WBisim.v:574/SBisim.v:432)
+        requires BOTH sides bind-headed with raw-wbisimilar heads, so the pull-up
+        corner (decision 25(d)) needs its own chain closure; `RewSound_IterAll`/`IterFor`
+        and the dotdot/iter-semantics re-entry remain M3 work.
+
 ## 9. Known reference anchors
 
 - Verse papers: simon.peytonjones.org/oplss-26/ ; OPLSS authoritative lecture PDFs at

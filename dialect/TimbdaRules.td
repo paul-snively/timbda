@@ -793,8 +793,8 @@ def PromoteRRecord : TimbdaRuleRecord {
 def IterFailRecord : TimbdaRuleRecord {
   let ctor = "RewIterFail";
   let kernelTag = "R_IterFail";
-  let selected = 0;
-  let rank = 0;
+  let selected = 1;
+  let rank = 20;
   let group = "Norm";
   let fig = "13";
   let tier = 1;
@@ -805,7 +805,7 @@ def IterFailRecord : TimbdaRuleRecord {
   let status = "deferred";
   let pattern = "pdll";
   let ops = ["iter", "block", "fail"];
-  let tags = ["deferral:C4", "never-fired:M3"];
+  let tags = ["deferral:C4", "fired:M3"];
   let coqTag = "IterFail";
   let coqForall = "(ic : IterComb) (slots : list (Ty * option Val)) (k : CtxC) (e : Expr)";
   let coqLhs = "(Iter ic (Block slots (fillC k Fail)) e)";
@@ -816,8 +816,8 @@ def IterFailRecord : TimbdaRuleRecord {
 def IterChoiceRecord : TimbdaRuleRecord {
   let ctor = "RewIterChoice";
   let kernelTag = "R_IterChoice";
-  let selected = 0;
-  let rank = 0;
+  let selected = 1;
+  let rank = 21;
   let group = "Choice";
   let fig = "13";
   let tier = 1;
@@ -828,7 +828,7 @@ def IterChoiceRecord : TimbdaRuleRecord {
   let status = "partial";
   let pattern = "pdll";
   let ops = ["iter", "block", "or"];
-  let tags = ["deferral:C4", "never-fired:M3",
+  let tags = ["deferral:C4", "fired:M3",
                                              "T2:interchange-is-br2-bind"];
   let coqTag = "IterChoice";
   let coqForall = "(ic : IterComb) (slots : list (Ty * option Val)) (k : CtxC) (e1 e2 e : Expr)";
@@ -839,15 +839,18 @@ def IterChoiceRecord : TimbdaRuleRecord {
   // status partial (2026-12-17): the instance row at k = HC_Hole, slots = nil is
   // discharged; the context family (non-value left prefixes: pull-up wall;
   // HC_EqR: tactic machinery wall) and general slots (None-arm stuck plumbing)
-  // stay deferred.  The guard leftChoiceFreeC is outside stock-DRR
-  // expressibility, so the lowering lane stays pdll/M3 (selected = 0).
+  // stay deferred. The guard leftChoiceFreeC is outside stock-DRR
+  // expressibility, so the lowering lane stays pdll/M3. Selected 2026-12-17
+  // (T8 step 1): the evaluator's CtxC matcher fires the row with a
+  // guard-passing decomposition (probe docs/probes/p535/) - evaluator
+  // selection and the DRR pattern lane are independent properties.
   let soundLemmas = ["RewSound_IterChoice"];
 }
 def IterIfRecord : TimbdaRuleRecord {
   let ctor = "RewIterIf";
   let kernelTag = "R_IterIf";
-  let selected = 0;
-  let rank = 0;
+  let selected = 1;
+  let rank = 22;
   let group = "IfS";
   let fig = "13";
   let tier = 1;
@@ -858,7 +861,7 @@ def IterIfRecord : TimbdaRuleRecord {
   let status = "deferred";
   let pattern = "pdll";
   let ops = ["iter", "block", "delay"];
-  let tags = ["deferral:C4", "never-fired:M3"];
+  let tags = ["deferral:C4", "fired:M3"];
   let coqTag = "IterIf";
   let coqForall = "(slots : list (Ty * option Val)) (e1 e2 : Expr)";
   let coqLhs = "(Iter IIf (Block slots (Ret (VDelay e1))) e2)";
@@ -869,8 +872,8 @@ def IterIfRecord : TimbdaRuleRecord {
 def IterAllRecord : TimbdaRuleRecord {
   let ctor = "RewIterAll";
   let kernelTag = "R_IterAll";
-  let selected = 0;
-  let rank = 0;
+  let selected = 1;
+  let rank = 23;
   let group = "AllU";
   let fig = "13";
   let tier = 1;
@@ -881,7 +884,7 @@ def IterAllRecord : TimbdaRuleRecord {
   let status = "deferred";
   let pattern = "pdll";
   let ops = ["iter", "block", "prim"];
-  let tags = ["deferral:C4", "never-fired:M3"];
+  let tags = ["deferral:C4", "fired:M3"];
   let coqTag = "IterAll";
   let coqForall = "(slots : list (Ty * option Val)) (v : Val) (e : Expr)";
   let coqLhs = "(Iter IAll (Block slots (Ret v)) e)";
@@ -892,8 +895,8 @@ def IterAllRecord : TimbdaRuleRecord {
 def IterForRecord : TimbdaRuleRecord {
   let ctor = "RewIterFor";
   let kernelTag = "R_IterFor";
-  let selected = 0;
-  let rank = 0;
+  let selected = 1;
+  let rank = 24;
   let group = "ForU";
   let fig = "13";
   let tier = 1;
@@ -905,7 +908,7 @@ def IterForRecord : TimbdaRuleRecord {
   let status = "deferred";
   let pattern = "pdll";
   let ops = ["iter", "block", "prim"];
-  let tags = ["deferral:C4", "never-fired:M3"];
+  let tags = ["deferral:C4", "fired:M3"];
   let coqTag = "IterFor";
   let coqForall = "(slots : list (Ty * option Val)) (v : Val) (e : Expr)";
   let coqLhs = "(Iter IFor (Block slots (Ret v)) e)";
@@ -1514,8 +1517,11 @@ def Extern_dcont_yieldRecord : TimbdaExternRecord {
 // rows are the 2 SCHEMA arities and, since 2026-12-17, IterChoice's proved
 // instance row) + 37 audit records (18 match + 4 essential + 10 verify + 3
 // olam + 2 kernel-adjacent);
-// 27 RuleID tags = 19 selected_rows + 8 never-fired; selected ctors = 26
-// (19 tags standing in for 26 ctor rows: 8 share R_Prim, 1 is R_PrimFail);
+// 27 RuleID tags = 24 selected_rows + 3 never-fired (Gc1/HpAlpha/LamAlpha);
+// selected ctors = 31 (24 tags standing in for 31 ctor rows: 8 share R_Prim,
+// 1 is R_PrimFail; the 5 Fig. 13 rows joined the selection 2026-12-17, T8
+// step 1, ranks 20-24 - selected without their soundness lemmas, exactly as
+// the Fig. 8 rows have been since M0).
 // 33 named ctors = 26 paper + 7 kernel-extension rows (tag below).
 // ---------------------------------------------------------------------------
 
@@ -1532,9 +1538,9 @@ def TimbdaAuditSummary {
   int olamRows = 3;
   int kernelAdjacentRows = 2;
   int ruleidTags = 27;
-  int selectedTags = 19;
-  int neverFiredTagsCount = 8;
-  int selectedCtors = 26;
+  int selectedTags = 24;
+  int neverFiredTagsCount = 3;
+  int selectedCtors = 31;
   int namedCtors = 33;
   int paperNamedCtors = 26;
   int kernelExtensionRows = 7;

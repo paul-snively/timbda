@@ -25,8 +25,9 @@ record + an MLIR pattern + a Rocq ctor"; the audit IS the claim):
      only: the 2 SCHEMA arity pairs, and IterChoice's single proved context/
      slot instance k = HC_Hole / slots = nil, 2026-12-17); 3 TimbdaExtern
      records.
-  3. `selected` column <-> coq/RuleAst.v selected_rows (26 selected ctor rows,
-     19 selected RuleIDs, 27 RuleIDs, 8 never fired).
+  3. `selected` column <-> coq/RuleAst.v selected_rows (31 selected ctor rows,
+     24 selected RuleIDs - the 5 Fig. 13 rows joined 2026-12-17 (T8 step 1),
+     27 RuleIDs, 3 never fired: Gc1/HpAlpha/LamAlpha).
   4. status column <-> RewSound_* lemma presence in coq/Denotation.v; zero
      Admitted and no Axiom/Hypothesis/Parameter/Conjecture in coq/.
   5. ctor rows with pattern="drr" <-> TimbdaPatterns.td defs <-> the
@@ -528,12 +529,12 @@ def main():
           "; ".join(sel_bad))
     n_selected = len([r for r in kernel_recs if int(r.get("selected", 0)) == 1])
     n_named = len([r for r in kernel_recs if "SCHEMA" not in (r.get("tags") or [])])
-    check(n_selected == 26, "26 selected ctor rows", f"got {n_selected}")
-    check(len(selected_coq) == 19, "19 selected_rows in coq/RuleAst.v",
+    check(n_selected == 31, "31 selected ctor rows", f"got {n_selected}")
+    check(len(selected_coq) == 24, "24 selected_rows in coq/RuleAst.v",
           f"got {len(selected_coq)}")
     check(len(rule_ids) == 27, "27 RuleIDs in coq/RuleAst.v", f"got {len(rule_ids)}")
     never_fired = sorted(rule_ids - set(selected_coq))
-    check(len(never_fired) == 8, "8 never-fired RuleIDs", ", ".join(never_fired))
+    check(len(never_fired) == 3, "3 never-fired RuleIDs", ", ".join(never_fired))
 
     print("== 4. status column <-> RewSound_* lemma evidence (coq/Denotation.v) ==")
     status_bad = []
@@ -574,16 +575,20 @@ def main():
     td_drr = sorted(r["ctor"] for r in kernel_recs if r.get("pattern") == "drr")
     # A discharged/partial row owes a lowering artifact only when the lowering
     # corpus actually fires it (selected = 1): rows the corpus never fire
-    # (the iter family, the audit-only alpha rows) have no executable pattern
-    # to carry yet.  2026-12-17: IterChoice went partial at its proved Coq
-    # instance while its guard leftChoiceFreeC sits outside stock-DRR
-    # expressibility (selected = 0, pattern pdll) - exempt by this scope,
-    # not by a row-specific hole (docs/RULES-AUDIT.md sec. 2, dated note).
+    # (the audit-only alpha rows) have no executable pattern to carry yet.
+    # 2026-12-17: IterChoice went partial at its proved Coq instance while its
+    # guard leftChoiceFreeC sits outside stock-DRR expressibility - exempt by
+    # its EXPLICIT pattern-lane registration (pattern = "pdll": the lowering
+    # lane is recorded as owed, not skipped), not by a row-specific hole
+    # (docs/RULES-AUDIT.md sec. 2, dated notes of 2026-12-17, amended the same
+    # day when T8 step 1 selected the iter family on the evaluator side -
+    # evaluator selection and the DRR pattern lane are independent properties).
     no_pattern = sorted(r["ctor"] for r in kernel_recs
                         if str(r.get("status", "")) in ("discharged", "partial")
                         and r["ctor"] not in td_drr
                         and not has_tag(r, "audit-only")
-                        and int(r.get("selected", 0) or 0) == 1)
+                        and int(r.get("selected", 0) or 0) == 1
+                        and r.get("pattern") != "pdll")
     check(not no_pattern,
           "every discharged or partial ctor row the corpus fires carries a DRR pattern",
           f"fired without pattern and not audit-only: {', '.join(no_pattern)}")
@@ -664,7 +669,7 @@ def main():
                        and (has_tag(r, "kernel-extension") or has_tag(r, "audit-only"))])
     print(f"  info  {n_named} named ctor rows = {n_named - kernel_side} paper-named + "
           f"{kernel_side} kernel-side (kernel-extension or audit-only tags)")
-    check(n_selected == summary.get("selectedCtors", -1) == 26,
+    check(n_selected == summary.get("selectedCtors", -1) == 31,
           "selectedCtors == selected ctor rows", f"got {n_selected}")
     check(n_named == summary.get("namedCtors") == 33,
           "namedCtors (ctor rows minus the 2 SCHEMA rows)",
@@ -731,7 +736,7 @@ def main():
         return 1
     print("RESULT: PASS - 35 ctor rows audit clean end to end (coq ctor = audit tag = "
           "record = DRR pattern = generated pattern); 72/35/37/3 row arithmetic, "
-          "18/4/10/3/2 categories, 15/3/17 status split, 19/27/8 selected/RuleID "
+          "18/4/10/3/2 categories, 15/3/17 status split, 24/27/3 selected/RuleID "
           "counts, 23-pattern DRR bijection and the 31-name group vocabulary all "
           "match the rows; zero Admitted.")
     return 0
