@@ -1109,6 +1109,46 @@ PLAN decision 28).**  The T8 step 2 scheduler (`step_any_f`/`step_es_f`,
   computations (`forallb is_leaf ... = true`) with `cbn`-restricted rewriting -
   all `Closed under the global context`.
 
+**Candidate-tree bridge design facts (added 2026-12-18, T8 step 3; probe
+`docs/probes/p538/`, PLAN decision 29).**  The eval_run -> ctrees bridge
+(`cand_tree` + `Bridge_Choice2` / `Bridge_Fair6` / `Bridge_App5` /
+`Bridge_Seq6` in `coq/Denotation.v`; decomposition lemmas in `coq/Eval.v`)
+banks these:
+- the honest head-choice split DECREASES fuel (`eval_run_choice_down` mirrors
+  `Denote_Choice` exactly: new lanes run the REMAINING ticks); the
+  fuel-preserving form is false and pinned false - the head-choice tick is
+  structural, not a step (`choice_down_measured_left/right`).
+- `sched_append` (queue homomorphic over append) is the whole decomposition
+  engine: `eval_run_choice_down` falls out as `rewrite <- sched_append;
+  reflexivity`.
+- ctrees has NO Proper instance for br2 (neither at `≈` nor at `≅`; measured
+  twice as UNDEFINED EVARS searching `Proper (equ eq ==> ?r ==> ?r) br2`), so
+  relation-level rewriting under a branch is unavailable: br2 congruence is
+  proved once by final-chain coinduction, the related-arm obligation closing
+  through the Coinduction library's `sub_gfp_Chain` (gfp is a subrelation of
+  every chain element - the library's own sanctioned route).  Leibniz (`=`)
+  rewrites are unrestricted, which is why queue-side pins rewrite freely on
+  `≈` goals while `≅`-lemma rewrites under br2 do not.
+- under `ctree_scope` the KAT bracket notations hijack unconstrained `[ ... ]`
+  (measured error: "Ret v has type Expr while it is expected to have type
+  car (tst ?n)" - `tst`/`car` are the KAT reification classes the ctrees
+  stack exports); pinned lists spell `x :: @nil Expr`.  Inside typed
+  application arguments (TupE's list) plain brackets resolve fine - the trap
+  is unconstrained positions only.
+- the S^5 exact prim budget is a NORMALIZATION budget, not just a semantic
+  one: `kernel_cbn` on a prim App arm at fuel > S^5 no longer terminates in
+  measured budgets (arm@5: 16 s; arm@6/7/8: none in 60-120 s; foldprim
+  variant included; fuel-24 spine: none in 150 s).  Bridge instances can only
+  land at budget-aligned fuels; the three-layer oo-spine bridge is open at
+  fuel 7 (sub arm at 6), and at fuel 6 queue and denotation genuinely
+  disagree (`[Ret (VInt 8)]` vs `sret SStuck`) - the seq DISCARDS values on
+  the denotation side (13.4's reading) while the queue fires them into the
+  lane.  `candidate_set (sem e)` in the eventual adequacy claim therefore
+  means observation candidates, not bag candidates.
+- all four bridges print exactly the corpus baseline axiom
+  (`Eqdep.Eq_rect_eq.eq_rect_eq` - the ctrees coinduction/Program transport,
+  Denotation.v header): no new axiom debt from the bridge layer.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper

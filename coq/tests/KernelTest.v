@@ -930,3 +930,12 @@ Print Assumptions Br2_Assoc_W.
 Print Assumptions Br2_StuckL_W.
 Print Assumptions sched_is_leaf.
 Print Assumptions eval_run_is_leaf.
+
+(* family E continued (T8 step 3, 2026-12-18): the eval_run -> candidate-tree
+   bridges (Denotation.v cand_tree section) close on the same single axiom as
+   every other ≈ row - the ctrees coinduction/Program layer's Eqdep transport,
+   cf. the Denotation.v header. *)
+Print Assumptions Bridge_Choice2.
+Print Assumptions Bridge_Fair6.
+Print Assumptions Bridge_App5.
+Print Assumptions Bridge_Seq6.

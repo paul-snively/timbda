@@ -1703,6 +1703,61 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         bind-headed), the `closeE_nil` closure-identity plumbing (`Function`
         mutual definitions as the candidate repair), and the ordered-choice
         obligations (RULES-AUDIT sec. 4 follow-up).
+29. (2026-12-18) **T8 step 3 bridges `eval_run` to the ctrees denotation as
+    candidate trees: `Denotation.v` `cand_tree` plus four MEASURED bridge
+    instances (probe docs/probes/p538/); the general adequacy statement stays
+    open.**
+    (a) Queue-side decomposition (Eval.v): `sched_append` (the queue is
+        homomorphic over append - every lane gets the same per-tick budget
+        wherever it sits), `eval_run_ret` (value lanes are inert candidates at
+        every fuel), `cand_bag_choice`, and the honest head-choice split
+        `eval_run_choice_down : eval_run (S f) (Choice a b) = eval_run f a ++
+        eval_run f b` - fuel-DECREASING, the exact mirror of `Denote_Choice`'s
+        arms sitting one fuel below the Choice node.  The fuel-preserving
+        variant is FALSE, pinned both directions
+        (`choice_down_measured_left/right`: the fuel-1 head-choice run keeps a
+        steppable lane un-stepped; `eval_run 1` of the same lane fires it).
+    (b) Denotation-side reading: `cand_tree` folds a queue list into a ctrees
+        candidate set - br2 nodes (the node `Denote_Choice` produces), leaves
+        `denE nil e lf`, nil = `sret SFail` (fail-as-zero, T2).  Bridges, each
+        with queue/denote/leaf fuels pinned by computation (vm_compute queues,
+        Wbisim `≈` denotations, axiom = the corpus-wide Eqdep transport):
+        `Bridge_Choice2` (general values, queue 2 / leaf 1), `Bridge_Fair6`
+        (the p537 fairness witness: queue 4 / denote 6 / leaf 5 - at denote
+        fuel 5 the add arm is still stuck), `Bridge_App5` (the determinate
+        prim candidate at the exact S^5 budget), `Bridge_Seq6` (two-lane Seq,
+        both arms exactly at 5; the arm normalization measured 146 s).
+    (c) Machinery facts: ctrees registers no Proper instance for br2 at
+        wbisim or equ (setoid rewriting under a br2 goal fails twice with
+        UNDEFINED EVARS; searched `Proper (equ eq ==> ?r ==> ?r) br2`) - the
+        gap closes with `br2_congr_r_E`, a final-chain coinduction whose
+        related-arm obligation discharges through the Coinduction library's
+        `sub_gfp_Chain` (every gfp is a subrelation of every chain element);
+        arms normalize in isolated equ-level goals (`t1_eq`: the `t1_norm`
+        peel loop without the transport).  Leibniz (`=`) rewrites need no
+        Proper instances - only relation-level rewrites hit the wall.  The
+        ctrees stack exports KAT bracket notations: an unconstrained
+        `[ ... ]` under `ctree_scope` is hijacked ("Ret v expected car (tst
+        ?n)"); pinned candidate lists spell `x :: @nil Expr` (KernelTest's
+        singleton idiom).
+    (d) The normalization budget wall (measured): `kernel_cbn` on a prim App
+        explodes once the arm fuel exceeds the exact S^5 budget - arm at 5:
+        16 s; arms at 6, 7, 8: no completion in 60-120 s, `prim_total`-folded
+        variant included; the fuel-24 oo-spine ≈ normalization has no
+        completion in 150 s.  That is the measured reason RewSound_Prim2
+        demands exact-budget arms.  Consequences: the three-layer oo-spine
+        bridge is open at its first aligning fuel (7 - the sub arm sits at 6,
+        beyond the wall); at fuel 6 the two readings genuinely disagree (queue
+        `[Ret (VInt 8)]` where the uniform-fuel denotation answers `sret
+        SStuck` - pinned in the probe).  Mid-loop iter candidates stay the
+        named wall: no fuel alignment found (carried from p537).
+    (e) Reading update for the open adequacy claim: `candidate_set (sem e)` on
+        the ctrees side must mean the OBSERVATION candidates - the values a
+        `Seq` discards are not queue candidates (the fuel-6 spine divergence
+        is exactly that), so the eventual general bridge filters bag candidates
+        at discarded positions; the fuel-transfer side condition now has a
+        measured shape: per-instance budgets, exact prim budget per arm.
+        Queue otherwise unchanged after decision 28(e).
 
 ## 9. Known reference anchors
 

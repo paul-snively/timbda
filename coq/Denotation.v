@@ -87,7 +87,8 @@ Import CTreeNotations.
 Import ListNotations.
 Local Open Scope ctree_scope.
 
-Require Import Timbda.Syntax Timbda.Rewriting Timbda.RewRules Timbda.Semantics.
+Require Import Timbda.Syntax Timbda.Rewriting Timbda.RewRules Timbda.Semantics
+                  Timbda.Eval.
 
 (* ---------- shared cbn vocabulary ----------
    `bind` is a cofixpoint (CTree.subst) and does NOT reduce definitionally:
@@ -546,6 +547,148 @@ Lemma RewSound_IterFor : forall (rho : env) (k : Z) (e : Expr) (f : nat),
         (prim_app PCons2 [TupE [Ret (VVar 0); Block nil (Ret (VInt k))]; e])) (S f).
 Proof. intros. t1_norm; reflexivity. Qed.
 
+(* ---------- candidate trees: the eval_run side of T8's adequacy ----------
+   (T8 step 3, 2026-12-18, probe docs/probes/p538/, PLAN decision 29.)
+   `eval_run` (Eval.v) returns candidate SETS as lists.  `cand_tree` reads
+   such a list as a ctrees candidate set: br2 nodes (the kernel's branching
+   operator - the same node Denote_Choice produces), leaves the candidates
+   evaluated in the empty environment at a leaf fuel.  nil is sret SFail
+   (fail-as-zero, PLAN T2).  The four bridges below are MEASURED instances -
+   queue fuel, denote fuel and leaf fuel pinned by computation, the queue
+   collapse by vm_compute - not the general adequacy statement, which
+   remains open.  Two named walls (docs/probes/p538/): mid-loop iter
+   candidates have no aligned fuel; and kernel_cbn normalization of a prim
+   App explodes once its arm fuel exceeds the exact S^5 budget (arm at 5:
+   16 s; arms at 6, 7, 8: no completion in 60-120 s, foldprim variant
+   included), so instances can only land at budget-aligned fuels. *)
+Fixpoint cand_tree (es : list Expr) (lf : nat) : ctree void1 B2 SResult :=
+  match es with
+  | nil => sret SFail
+  | e :: nil => denE nil e lf
+  | e :: rest => br2 (denE nil e lf) (cand_tree rest lf)
+  end.
+
+(* head-choice fork at arbitrary values, queue fuel 2, leaf fuel 1 - the
+   fuel-decreasing decomposition (Eval.v eval_run_choice_down, eval_run_ret)
+   mirrored at br2 *)
+Lemma Bridge_Choice2 : forall (a b : Val),
+  denE nil (Choice (Ret a) (Ret b)) 2
+    ≈ cand_tree (eval_run 2 (Choice (Ret a) (Ret b))) 1.
+Proof.
+  intros a b.
+  rewrite eval_run_choice_down, !eval_run_ret.
+  cbn [app cand_tree]. t1_norm. reflexivity.
+Qed.
+
+(* the p537 fairness witness (stuck lane + prim lane, queue fuel 4): the
+   bridge holds at denote fuel 6 / leaf fuel 5 - the arms sit at the 2-ary
+   prim budget exactly as RewSound_Prim2 requires; at denote fuel 5 the add
+   arm is still stuck (probe d_add4_stuck: fuel exhaustion answers
+   sret SStuck).
+
+   Composition note (measured): ctrees registers no Proper instance for br2
+   at wbisim or equ - setoid rewriting under a br2 goal fails with UNDEFINED
+   EVARS twice (searched `Proper (equ eq ==> ?r ==> ?r) br2`).  The gap
+   closes the way ctrees' own coinduction proofs do it: a br2 congruence by
+   final-chain coinduction whose related-arm obligation discharges through
+   the Coinduction library's sub_gfp_Chain (every gfp is a subrelation of
+   every chain element); the arms normalize at the equ level in isolated
+   top-level goals, where the t1_norm peeling has no br2 in context and no
+   Proper lookups. *)
+Definition fair4_expr : Expr :=
+  Choice (Glob xH) (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)])).
+
+Example fair4_queue : eval_run 4 fair4_expr
+  = (Glob xH) :: (Ret (VInt 5)) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma br2_congr_r_E : forall (t u v : ctree void1 B2 SResult),
+  u ≅ v -> br2 t u ≅ br2 t v.
+Proof.
+  intros t u v H. unfold br2.
+  coinduction S CIH.
+  constructor; intros b; destruct b; cbn.
+  - reflexivity.
+  - apply (sub_gfp_Chain S); exact H.
+Qed.
+
+(* t1_norm's peeling loop alone (no ≈ transport): for lemmas stated at the
+   equ level, so their bind occurrences never sit under a br2. *)
+Ltac t1_eq := kernel_cbn;
+  repeat (first [ rewrite bind_sret_l | progress kernel_cbn ]).
+
+Lemma add5_closeE :
+  denE nil (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)])) 5
+    ≅ sret (SOk (VInt 5)).
+Proof. t1_eq. reflexivity. Qed.
+
+Lemma ret5_closeE : denE nil (Ret (VInt 5)) 5 ≅ sret (SOk (VInt 5)).
+Proof. t1_eq. reflexivity. Qed.
+
+Lemma Bridge_Fair6 :
+  denE nil fair4_expr 6 ≈ cand_tree (eval_run 4 fair4_expr) 5.
+Proof.
+  change (eval_run 4 fair4_expr) with ((Glob xH) :: (Ret (VInt 5)) :: @nil Expr).
+  cbn [cand_tree]. unfold fair4_expr.
+  transitivity (br2 (denE nil (Glob xH) 5)
+    (denE nil (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)])) 5)).
+  - apply Denote_Choice.
+  - apply equ_wbisim_subrelation. apply br2_congr_r_E.
+    transitivity (sret (SOk (VInt 5))).
+    + apply add5_closeE.
+    + symmetry. apply ret5_closeE.
+Qed.
+
+(* single-candidate determinate instances (the T4_sem candidate shape): the
+   prim App collapses in the queue at its first tick; the two-lane Seq after
+   both arms have fired.  The denotation side must sit at the exact S^5 prim
+   budget: the App bridge lands at fuel 5, the Seq bridge at fuel 6 (both
+   arms exactly at 5; its arm normalization measured 146 s).  The
+   three-layer oo-spine stays open: its first aligning fuel (7) puts the
+   sub arm at 6, beyond the budget wall; at fuel 6 the readings genuinely
+   differ (queue [Ret (VInt 8)] where the uniform-fuel denotation is
+   sret SStuck - pinned in the probe). *)
+Definition add_expr : Expr :=
+  App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)]).
+
+Example add_queue : eval_run 5 add_expr = (Ret (VInt 5)) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Bridge_App5 :
+  denE nil add_expr 5 ≈ cand_tree (eval_run 5 add_expr) 5.
+Proof.
+  change (eval_run 5 add_expr) with ((Ret (VInt 5)) :: @nil Expr).
+  cbn [cand_tree]. unfold add_expr.
+  apply equ_wbisim_subrelation.
+  transitivity (sret (SOk (VInt 5))).
+  - apply add5_closeE.
+  - symmetry. apply ret5_closeE.
+Qed.
+
+Definition seq2 : Expr :=
+  Seq (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)]))
+      (App (Ret (VPrim PMul)) (TupE [Ret (VInt 4); Ret (VInt 5)])).
+
+Example seq2_queue : eval_run 6 seq2 = (Ret (VInt 20)) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma seq2_closeE6 : denE nil seq2 6 ≅ sret (SOk (VInt 20)).
+Proof. unfold seq2. t1_eq. reflexivity. Qed.
+
+Lemma ret20_closeE6 : denE nil (Ret (VInt 20)) 6 ≅ sret (SOk (VInt 20)).
+Proof. t1_eq. reflexivity. Qed.
+
+Lemma Bridge_Seq6 :
+  denE nil seq2 6 ≈ cand_tree (eval_run 6 seq2) 6.
+Proof.
+  change (eval_run 6 seq2) with ((Ret (VInt 20)) :: @nil Expr).
+  cbn [cand_tree].
+  apply equ_wbisim_subrelation.
+  transitivity (sret (SOk (VInt 20))).
+  - apply seq2_closeE6.
+  - symmetry. apply ret20_closeE6.
+Qed.
+
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -556,3 +699,7 @@ Print Assumptions Bind_Br2_Dist_W.
 Print Assumptions RewSound_IterChoice.
 Print Assumptions RewSound_IterFail.
 Print Assumptions RewSound_IterIf.
+Print Assumptions Bridge_Choice2.
+Print Assumptions Bridge_Fair6.
+Print Assumptions Bridge_App5.
+Print Assumptions Bridge_Seq6.
