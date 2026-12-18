@@ -1078,6 +1078,37 @@ measured here, useful when the dotdot lowering meets these rows:
   pattern-matching; what the measurements narrowed is each row's soundness
   vocabulary.
 
+**Work-queue scheduler design facts (added 2026-12-18; probe `docs/probes/p537/`,
+PLAN decision 28).**  The T8 step 2 scheduler (`step_any_f`/`step_es_f`,
+`lane_step`, `sched`, `eval_run` in `coq/Eval.v`) banks these:
+- the guard checker rejects mutual Structural recursion over a nested list leg
+  (measured twice: the lane search, and a textbook tree/forest size function -
+  "principal argument equal to x instead of xs"); the kernel's fuel-shared
+  mutual idiom (`closeV`/`closeE`, `denE`/`iter_step`/`denE_tup`) is the shape
+  that compiles, and it keeps the uniform-fuel reading: at queue state k the
+  descent budget is k (head-only at 1; depth d at d + 1).
+- candidate-as-data invariants: every tick maps over the whole queue (fairness
+  by construction - no candidate starves, pinned as `queue_fairness_keeps_stuck_lane`);
+  a Choice contractum becomes two lanes; a closed lane contributes its
+  `cand_bag` leaves, so the heap-carrying valued-slot candidates and the
+  open-leaf candidates come back exactly as decision 3 reads them; after the
+  closing pass the output has no top-level Choice node (lemma `sched_is_leaf`).
+- the strategy divergence from `norm` is honest and pinned: `norm` charges
+  descent to fuel and never re-checks the head at a descended spine (that is
+  why the oo-family bag pins keep their `Seq` spine); the queue re-checks the
+  head every tick and collapses the same term to its single value - the
+  T4_sem candidate shape.  Agreement with `cand_bag (norm fuel e)` holds
+  exactly on the measured indeterminate forks and the head-stuck corpus shapes;
+  it is pinned case by case, not claimed as a theorem (that bridge is T8).
+- the queue fires each head table row at most once per lane visit - there is no
+  loop row; iter re-entry remains the denotation's `iter_step` reading (p535),
+  which is the measured form of decision 26(e)'s "interleave with the iter arm".
+- mutual-`In` reasoning at cand_bag shapes resists `inversion`/`simpl` (the
+  `In` inversion yields disjunctive hypotheses; `simpl` delta-unfolds `is_leaf`
+  under rewrite patterns); the landed leaf lemmas are stated as boolean
+  computations (`forallb is_leaf ... = true`) with `cbn`-restricted rewriting -
+  all `Closed under the global context`.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper

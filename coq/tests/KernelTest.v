@@ -1,5 +1,5 @@
 (* Timbda-0 kernel tests (M0 gate of docs/PLAN.md § 5: "T1 for ~12 core rules").
-   Four families:
+   Five families:
    A. every discharged T1 row instantiates its `Rew` ctor (ctor <-> soundness
       pair per rule); plus witnesses that the deferred rows' ctors are
       inhabited (their RewSound_* statements are M3 targets, Denotation.v header);
@@ -7,6 +7,8 @@
    C. rw_step context-closure witnesses and the br2 candidate-set bridge;
    D. the Eval.v head table: selection, the Fig. 9 taxonomy agreement
       (stuck lambda/variable pairs, lines 441-445), and normalization probes.
+   E. the T8 step 2 work-queue scheduler (Eval.v eval_run): candidate sets
+      run as queue data - candidate growth, lane retention, bag-pin agreements.
    Zero `Admitted` in the kernel theory, and Timbda introduces no axioms; every
    `≈`-level lemma inherits exactly one stdlib axiom, `Eqdep.Eq_rect_eq.eq_rect_eq`,
    from the vendored ctrees Program machinery (docs/RULES-AUDIT.md § 6); the Print
@@ -797,6 +799,106 @@ Example denE_capture_add_evaluates :
   end = SOk (VInt 15).
 Proof. reflexivity. Qed.
 
+(* ---------- family E: the T8 step 2 work-queue scheduler (Eval.v
+   eval_run; probe docs/probes/p537/, 2026-12-18, PLAN decision 28) ----------
+   Candidate sets run as queue data: a fired Choice contractum joins the queue
+   as two lanes (candidate growth), every tick maps over every lane (a stuck
+   lane is KEPT while live lanes advance - the fairness witness), a closed lane
+   contributes its cand_bag leaves (the heap-carrying valued-slot candidates),
+   and the decision-27 WALL instances are RETAINED: the stuck-sibling IterFail
+   firing lands on its continuation candidate, the IterFor VLam firing keeps
+   its stuck `exists x{}` contractum - the queue follows the row, as ruled.
+   Agreement pins: on every measured indeterminate shape and on the head-stuck
+   corpus shapes (e_oo_blocks_fwd, the `iter_ifor_fires` term) the queue output
+   equals the pinned `cand_bag (norm fuel e)` bag exactly.  The determinate
+   divergence is pinned too: eval_run collapses the oo-spine to its value
+   (head-after-fire) where oo_left_assoc_norm keeps the `Seq` spine - the
+   collapsed candidate is the T4_sem single-candidate shape.  Singleton bags
+   here follow this file's notation trap: `x :: @nil Expr`. *)
+
+Definition e_oo_left : Expr :=
+  Seq (Seq (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)]))
+           (App (Ret (VPrim PMul)) (TupE [Ret (VInt 4); Ret (VInt 5)])))
+      (App (Ret (VPrim PSub)) (TupE [Ret (VInt 9); Ret (VInt 1)])).
+
+Definition e_oo_blocks_fwd : Expr :=
+  Seq (Block [(TInt, Some (VInt 5))]
+           (App (Ret (VPrim PAdd)) (TupE [Ret (VVar 0); Ret (VInt 1)])))
+      (Block [(TInt, Some (VInt 7)); (TInt, Some (VInt 9))] (Ret (VVar 0))).
+
+Example queue_fuel0_closes_with_bag :
+  eval_run 0 (Choice (Ret (VInt 42)) (Ret (VInt 1))) = [Ret (VInt 42); Ret (VInt 1)].
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_choice_fork_two_lanes :
+  eval_run 2 (Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7))) =
+    [Iter IAll (Block nil (Block nil (Ret (VInt 3)))) (Ret (VInt 7));
+     Iter IAll (Block nil (Block nil (Ret (VInt 1)))) (Ret (VInt 7))].
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_fork_agrees_with_bag :
+  eval_run 2 (Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7))) =
+    cand_bag (norm 2 (Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7)))).
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_fairness_keeps_stuck_lane :
+  eval_run 4 (Choice (Glob xH)
+                     (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)]))) =
+    [Glob xH; Ret (VInt 5)].
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_nested_fork_matrix :
+  eval_run 4 (Iter IAll (Block nil (Seq (Choice (Ret (VInt 1)) (Ret (VInt 2)))
+                                        (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7))) =
+    [Iter IAll (Block nil (Seq (Block nil (Ret (VInt 1))) (Block nil (Ret (VInt 3))))) (Ret (VInt 7));
+     Iter IAll (Block nil (Seq (Block nil (Ret (VInt 1))) (Block nil (Ret (VInt 1))))) (Ret (VInt 7));
+     Iter IAll (Block nil (Seq (Block nil (Ret (VInt 2))) (Block nil (Ret (VInt 3))))) (Ret (VInt 7));
+     Iter IAll (Block nil (Seq (Block nil (Ret (VInt 2))) (Block nil (Ret (VInt 1))))) (Ret (VInt 7))].
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_nested_agrees_with_bag :
+  eval_run 4 (Iter IAll (Block nil (Seq (Choice (Ret (VInt 1)) (Ret (VInt 2)))
+                                        (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7))) =
+    cand_bag (norm 4 (Iter IAll (Block nil (Seq (Choice (Ret (VInt 1)) (Ret (VInt 2)))
+                                                 (Choice (Ret (VInt 3)) (Ret (VInt 1))))) (Ret (VInt 7)))).
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_valued_block_carries_heap :
+  eval_run 4 (Block [(TAny, Some (VInt 7))] (Choice (Ret (VInt 3)) (Ret (VInt 1)))) =
+    [Block [(TAny, Some (VInt 7))] (Ret (VInt 3));
+     Block [(TAny, Some (VInt 7))] (Ret (VInt 1))].
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_wall_stuck_sibling_lands_on_cont :
+  eval_run 3 (Iter IAll
+                (Block nil (Unify (Block [(TInt, @None Val)] (Ret (VInt 9))) Fail))
+                (Ret (VInt 2))) =
+    Ret (VInt 2) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_wall_for_lam_contractum_kept :
+  eval_run 3 (Iter IFor (Block nil (Ret (VLam TAny (Ret (VInt 3))))) (Ret (VTup nil))) =
+    Block [(TAny, @None Val)]
+      (App (Ret (VPrim PCons2))
+         (TupE [TupE [Ret (VVar 0); Block nil (Ret (VLam TAny (Ret (VInt 3))))];
+                 Ret (VTup nil)])) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_blocks_fwd_agrees_with_pinned_bag :
+  eval_run 24 e_oo_blocks_fwd = cand_bag (norm 24 e_oo_blocks_fwd).
+Proof. vm_compute. reflexivity. Qed.
+
+Example queue_ifor_fires_agrees_with_pinned_bag :
+  eval_run 24 (Iter IFor (Block [(TInt, @None Val)] (Ret (VInt 1))) (Ret (VInt 2))) =
+    cand_bag (norm 24 (Iter IFor (Block [(TInt, @None Val)] (Ret (VInt 1))) (Ret (VInt 2)))).
+Proof. vm_compute. reflexivity. Qed.
+
+(* The determinate-spine divergence, pinned on both readings: the queue
+   collapses (head-after-fire) where oo_left_assoc_norm keeps the Seq spine. *)
+Example queue_oo_left_collapses_to_value :
+  eval_run 24 e_oo_left = Ret (VInt 8) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
 (* ---------- axiom audit (build-time evidence) ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -826,3 +928,5 @@ Print Assumptions Denote_Choice.
 Print Assumptions Br2_Idem_W.
 Print Assumptions Br2_Assoc_W.
 Print Assumptions Br2_StuckL_W.
+Print Assumptions sched_is_leaf.
+Print Assumptions eval_run_is_leaf.

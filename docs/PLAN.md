@@ -1653,6 +1653,56 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         S-headed fuel); the cons-at-tuple reading of `prim_total PCons` is what
         the dotdot lowering must agree with; the work-queue scheduler (T8 step 2)
         remains next in the queue, untouched by this increment.
+28. (2026-12-18) **The work-queue scheduler lands at T8 step 2: `eval_run` runs the
+    candidate set as data in `Eval.v` (probe docs/probes/p537/); the queue agrees
+    with the pinned bags on every measured indeterminate shape and on the
+    head-stuck corpus shapes.**
+    (a) Shape: a list queue of lanes; every tick maps over every lane, so a live
+        lane steps in every tick and no candidate starves - fairness by
+        construction (pin `queue_fairness_keeps_stuck_lane`: the stuck `Glob`
+        lane is kept while the live lane advances).  A fired Choice contractum
+        joins the queue as two lanes; a lane with no reachable step closes
+        through `cand_bag`, whose leaves carry the decision-3 readings
+        (valued-slot blocks split through their heap - pin
+        `queue_valued_block_carries_heap`).  After the closing pass the output
+        has no top-level Choice node (`sched_is_leaf`, `eval_run_is_leaf` -
+        Gallina-only, `Closed under the global context`).  At queue state k the
+        lane-step descent budget is k: head-only at k = 1, a depth-d redex at
+        k >= d + 1, uniform across lanes - the kernel's uniform-fuel idiom.
+    (b) Recursion-shape fact (probe p537a): mutual Structural recursion with a
+        nested list leg is rejected by the guard checker - the product guard
+        answers "principal argument equal to x instead of xs" for the lane
+        search, and a textbook tree/forest size function fails identically.
+        `step_any_f`/`step_es_f` follow the kernel's fuel-shared mutual idiom
+        (the `closeV`/`closeE` and `denE`/`iter_step`/`denE_tup` precedents,
+        Semantics.v).
+    (c) Measured relations (probes p537b/c; KernelTest family E pins):
+        `eval_run fuel e = cand_bag (norm fuel e)` holds exactly at the HC_Hole
+        IterChoice fork (2 candidates), at the guard-search SeqR nested fork (4 -
+        the full candidate matrix), on `e_oo_blocks_fwd` and on the
+        `iter_ifor_fires` term.  On determinate spine terms the queue collapses
+        (`eval_run 24 e_oo_left = Ret 8`) where the corpus norm pins keep the
+        `Seq` spine: the head is re-checked after every fire, and norm never
+        re-checks a descended spine (its descent charges fuel).  The collapsed
+        candidate is the T4_sem single-candidate shape
+        `denote e (e_fuel e + k) ~ sret (SOk v)`; both readings are pinned and
+        no corpus bag pin moved.
+    (d) Decision 26(e)'s interleave fact measured: the queue fires each head
+        table row at most once per lane visit - the head table has no loop row,
+        and iter-loop re-entry stays the denotation's `iter_step` reading
+        (measured since p535).  Decision 27's WALL instances survive the queue
+        as retained candidates: the stuck-sibling IterFail firing lands on its
+        continuation candidate; the IterFor `VLam` firing keeps its stuck
+        `exists x{}` contractum.
+    (e) T8's adequacy statement (candidate_set (eval_run e) = candidate_set
+        (sem e), Wbisim against the ctrees denotation, sec. 3 item 8) remains
+        open: the scheduler lands measurement-pinned, no general bridge lemma.
+        Queue unchanged after: the dotdot external-IR boundary (DEV-21 residue;
+        decision 27(d)'s cons-at-tuple reading), the decision-18 hint-queue
+        drawer, the pull-up corner (`bind_chain_gen` needs both sides
+        bind-headed), the `closeE_nil` closure-identity plumbing (`Function`
+        mutual definitions as the candidate repair), and the ordered-choice
+        obligations (RULES-AUDIT sec. 4 follow-up).
 
 ## 9. Known reference anchors
 

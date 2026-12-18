@@ -55,7 +55,11 @@
    compositionally from the RewSound_* lemma family (15 discharged rows + 3 partial
    rows at their measured instances - IterChoice joined 2026-12-17 at k = HC_Hole /
    slots = nil - 17 deferred) plus a fuel-transfer side condition; the alpha rows never
-   fire so they need no soundness input at all. *)
+   fire so they need no soundness input at all.
+   (Amended 2026-12-18, T8 step 2: the candidate-set-as-data side `eval_run`
+   landed - the scheduler section at the end of this file, probe
+   docs/probes/p537/, PLAN decision 28; the draft above remains T8's adequacy
+   statement, now with a second eval-side object to bridge.) *)
 
 From Stdlib Require Import ZArith Bool List.
 Require Import Timbda.Syntax Timbda.Rewriting Timbda.Semantics Timbda.RuleAst.
@@ -456,6 +460,220 @@ Fixpoint cand_bag (e : Expr) : list Expr :=
       else [Block slots body]
   | _ => [e]
   end.
+
+(* ---------- candidate sets as queue data: the T8 step 2 scheduler ----------
+   Landed 2026-12-18 (probe docs/probes/p537/, PLAN decision 28).  `norm` is
+   one strategy on one term.  T8 (docs/PLAN.md sec. 3 item 8) asks for a
+   scheduler whose candidate set is DATA: `eval_run fuel e` returns a list of
+   candidate leaves and runs the whole candidate set in lockstep.
+
+     * The queue is a list of lanes; every tick maps over every lane, so a
+       live lane steps in every tick and no candidate starves - fairness by
+       construction (witness pinned as queue_fairness_keeps_stuck_lane).
+     * A fired contractum that is a Choice joins the queue as two lanes: the
+       juxtaposed IterChoice row (Fig. 13, printed form) becomes queue
+       structure, not a node.  After the closing pass no output candidate is
+       a Choice node: `eval_run_is_leaf`.
+     * A lane with no step reachable in its budget CLOSES through cand_bag,
+       so closed candidates keep the decision-3 readings: valued-slot blocks
+       split through their slots (each candidate carries the heap it was
+       produced under), open-slot blocks and everything else stay leaves.
+     * Fuel: at queue state k the lane-step descent budget is k - head-only
+       at k = 1, a depth-d redex at k >= d + 1 - uniform across lanes, the
+       kernel's uniform-fuel idiom (norm, Denotation.v's fuel accounting).
+
+   The lane step mirrors norm's reads one fire at a time: head table first,
+   else a left-to-right descent to the first buried redex (norm's congruence
+   arms, descent charged to the tick budget instead of re-normalizing every
+   child per layer).  Two honest strategy divergences from norm, measured
+   (p537) and pinned: the head is re-checked after every fire, so a landed
+   child lets R_Seq fire where norm never re-checks a descended spine (the
+   oo-family collapses to its single value, the T4_sem candidate shape
+   `denote e (e_fuel e + k) ~ sret (SOk v)`, while the corpus bag pins keep
+   their `Seq` spine); and a multi-sibling fire layer becomes one fire per
+   tick.  On every measured INDETERMINATE shape (the HC_Hole IterChoice fork
+   - 2 candidates; the guard-search SeqR nested fork - 4) and on the
+   head-stuck corpus shapes (e_oo_blocks_fwd, iter_ifor_fires) the queue
+   output equals `cand_bag (norm fuel e)` exactly; the corpus pins are
+   untouched.
+
+   Recursion-shape fact (measured, probe p537a): mutual Structural recursion
+   with a nested list leg is REJECTED by the guard checker - the product
+   guard answers "principal argument equal to x instead of xs" for the lane
+   search, and even a textbook tree/forest size function fails the same
+   way.  The scheduler therefore follows the kernel's own fuel-shared mutual
+   idiom (Semantics.v: closeV/closeE at lines 72/84, denE/iter_step/denE_tup
+   at 215/291/323), with the shared recursion argument in front.
+
+   Not claimed here (T8 proper, docs/PLAN.md sec. 3 item 8): the adequacy
+   statement candidate_set (eval_run e) = candidate_set (sem e) as a Wbisim
+   against the ctrees denotation.  The scheduler lands measurement-pinned.
+   Iter re-entry remains the denotation's `iter_step` reading - the head
+   table has no loop row (measured since probe p535): the queue fires each
+   row once per lane visit and closes what remains, which is decision 26(e)'s
+   interleave fact. *)
+
+Fixpoint step_any_f (fuel : nat) (e : Expr) : option Expr :=
+  match fuel with
+  | 0 => None
+  | S n =>
+      match head_redex e with
+      | Some (_, e') => Some e'
+      | None =>
+          match e with
+          | App e1 e2 =>
+              match step_any_f n e1 with
+              | Some e1' => Some (App e1' e2)
+              | None => match step_any_f n e2 with
+                        | Some e2' => Some (App e1 e2')
+                        | None => None
+                        end
+              end
+          | TupE es => match step_es_f n es with
+                       | Some es' => Some (TupE es')
+                       | None => None
+                       end
+          | Seq e1 e2 =>
+              match step_any_f n e1 with
+              | Some e1' => Some (Seq e1' e2)
+              | None => match step_any_f n e2 with
+                        | Some e2' => Some (Seq e1 e2')
+                        | None => None
+                        end
+              end
+          | Unify e1 e2 =>
+              match step_any_f n e1 with
+              | Some e1' => Some (Unify e1' e2)
+              | None => match step_any_f n e2 with
+                        | Some e2' => Some (Unify e1 e2')
+                        | None => None
+                        end
+              end
+          | Choice e1 e2 =>
+              match step_any_f n e1 with
+              | Some e1' => Some (Choice e1' e2)
+              | None => match step_any_f n e2 with
+                        | Some e2' => Some (Choice e1 e2')
+                        | None => None
+                        end
+              end
+          | Block slots body =>
+              match step_any_f n body with
+              | Some body' => Some (Block slots body')
+              | None => None
+              end
+          | Iter ic body cont =>
+              match step_any_f n body with
+              | Some body' => Some (Iter ic body' cont)
+              | None => match step_any_f n cont with
+                        | Some cont' => Some (Iter ic body cont')
+                        | None => None
+                        end
+              end
+          | _ => None
+          end
+      end
+  end
+with step_es_f (fuel : nat) (es : list Expr) : option (list Expr) :=
+  match fuel with
+  | 0 => None
+  | S n =>
+      match es with
+      | nil => None
+      | x :: xs =>
+          match step_any_f n x with
+          | Some x' => Some (x' :: xs)
+          | None => match step_es_f n xs with
+                    | Some xs' => Some (x :: xs')
+                    | None => None
+                    end
+          end
+      end
+  end.
+
+(* One tick of one lane.  A top-level Choice lane is two lanes: after any
+   tick the queue itself carries the candidate set as list structure. *)
+Definition lane_step (budget : nat) (e : Expr) : list Expr :=
+  match e with
+  | Choice a b => [a; b]
+  | _ => match step_any_f budget e with
+         | Some e' => [e']
+         | None => cand_bag e
+         end
+  end.
+
+Fixpoint sched (fuel : nat) (q : list Expr) : list Expr :=
+  match fuel with
+  | 0 => concat (map cand_bag q)
+  | S n => sched n (concat (map (lane_step (S n)) q))
+  end.
+
+(* T8's eval_run side (docs/PLAN.md sec. 3 item 8), fuel-bounded: the
+   candidate set IS the returned list. *)
+Definition eval_run (fuel : nat) (e : Expr) : list Expr := sched fuel [e].
+
+Definition is_choice (e : Expr) : bool :=
+  match e with Choice _ _ => true | _ => false end.
+
+Definition is_leaf (e : Expr) : bool := negb (is_choice e).
+
+(* two rewriting helpers for the leaf lemmas *)
+Lemma forallb_is_leaf_app : forall (l1 l2 : list Expr),
+  forallb is_leaf (l1 ++ l2) = (forallb is_leaf l1 && forallb is_leaf l2)%bool.
+Proof.
+  induction l1; intros l2; cbn [app forallb].
+  - reflexivity.
+  - rewrite IHl1. destruct (is_leaf a); destruct (forallb is_leaf l1);
+    destruct (forallb is_leaf l2); reflexivity.
+Qed.
+
+Lemma forallb_map_is_leaf : forall (sl : list (Ty * option Val)) (l : list Expr),
+  forallb is_leaf (map (Block sl) l) = true.
+Proof.
+  induction l; intros; cbn [map forallb]; try reflexivity.
+  rewrite IHl. reflexivity.
+Qed.
+
+(* Closing through cand_bag fully splits the candidate set: every cand_bag
+   leaf is leafish (no top-level Choice). *)
+Lemma cand_bag_is_leaf : forall e, forallb is_leaf (cand_bag e) = true.
+Proof.
+  induction e; cbn [cand_bag]; try reflexivity.
+  - (* Choice: the two recursive bags *)
+    rewrite forallb_is_leaf_app.
+    repeat match goal with
+      | H : forallb is_leaf (cand_bag _) = true |- _ => rewrite H
+    end.
+    reflexivity.
+  - (* Block: the valued-slot split or the open leaf *)
+    match goal with
+      |- context[all_slots_valued ?sl] => destruct (all_slots_valued sl)
+    end;
+    first [rewrite forallb_map_is_leaf; reflexivity | reflexivity].
+Qed.
+
+(* A queue closed through cand_bag is a bag of leaves. *)
+Lemma map_cand_bag_is_leaf : forall q,
+  forallb is_leaf (concat (map cand_bag q)) = true.
+Proof.
+  induction q; cbn [concat map]; try reflexivity.
+  rewrite forallb_is_leaf_app.
+  rewrite cand_bag_is_leaf.
+  rewrite IHq. reflexivity.
+Qed.
+
+(* The scheduler output is always a bag of candidates, never a Choice node. *)
+Lemma sched_is_leaf : forall fuel q, forallb is_leaf (sched fuel q) = true.
+Proof.
+  induction fuel; intros q.
+  - cbn [sched]. apply map_cand_bag_is_leaf.
+  - cbn [sched]. apply IHfuel.
+Qed.
+
+Lemma eval_run_is_leaf : forall fuel e, forallb is_leaf (eval_run fuel e) = true.
+Proof.
+  intros fuel e. unfold eval_run. apply sched_is_leaf.
+Qed.
 
 (* The strategy table for the M1 audit docs: which ctor rows the head table
    actually selects (R_Prim/R_PrimFail stand in for the named Fig. 10 rows;
