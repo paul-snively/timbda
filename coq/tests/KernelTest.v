@@ -955,3 +955,10 @@ Print Assumptions RewSound_Cons.
 Print Assumptions Denote_Prim1_E.
 Print Assumptions Bridge_IterHC.
 Print Assumptions Bridge_IterLoop.
+
+(* Increment 10 (2026-12-20, probe docs/probes/p543/, PLAN decision 33): the
+   fragment adequacy - queue side (Eval.v) and spine side (Denotation.v) -
+   prints the same single axiom. *)
+Print Assumptions eval_run_frag.
+Print Assumptions CSP_Adequacy.
+Print Assumptions Bridge_LeftNest2.

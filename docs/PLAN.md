@@ -1917,6 +1917,55 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         `bind_chain_gen` candidate repair, general `slots`); the fuel-6
         divergence pin (29(d)); Q-001/Q-002 owed to the Verse team.
 
+ 33. (2026-12-20) **T8 step 5 - the general adequacy theorem lands for the
+     decidable spine+Choice fragment: `eval_run_frag` (queue, no fuel
+     hypothesis) + `CSP_Adequacy` (denote fuel >= spine depth, leaf fuel
+     >= 1, every queue fuel) replace the fuel-pinned instance bridges over
+     the atom-spine class.**
+     (a) Fragment (probe docs/probes/p543/): `frag` = Ret/Glob/Fail atoms
+         closed under binary Choice (`coq/Eval.v`); `cspine` = Ret/Glob/
+         Fail + `Choice a r` with atom `a` and spine tail `r`
+         (`coq/Denotation.v`) - exactly the n-ary candidate set of the
+         section-6 reading.  Queue side: atoms have no head redex
+         (`step_any_atom`), a Choice lane splits without budget
+         (`lane_step_frag`), so `sched k q = flatten_l q` for EVERY k
+         (`sched_frag`) and `eval_run k e = flatten e` with no fuel
+         hypothesis (`eval_run_frag`) - the general theorem behind
+         decision 32(a)'s point pins k = 0..24.
+     (b) Composition ruling (measured, 33's architecture): NO new
+         coinduction lands.  Atomic denotations at nil env are
+         fuel-independent as DEFINITIONAL equalities once fuel >= 1
+         (`frag_atom_collapse`); plain Leibniz `rewrite` reaches inside a
+         br2 under an `≈` goal (p543d witness); the ONE congruence the
+         spine induction applies is the landed equ-level `br2_congr_r_E`;
+         left-nested bracketing is the landed `Br2_Assoc_W`
+         (`Bridge_LeftNest2`); Choice peeling is the definitional
+         `denE_choice_E` because `cbn [denE]` normalizes constructor-headed
+         fuel arms away before the collapses can match them (measured
+         snag; same reason `cand_tree_cons_eq` replaces `cbn [cand_tree]`).
+     (c) Landing: `CSP_Adequacy : cspine e -> F >= spine_fuel e -> G >= 1
+         -> denE nil e F ≈ cand_tree (eval_run k e) G` (every k), the
+         witness `CSP_Adequacy_3` (three candidates, 3/7/1), the ~15-lemma
+         chain under it, and the queue-side frag block in `coq/Eval.v`.
+         Costs (`-time` against the landing-12 kernel): every new command
+         <= 2 ms; `Denotation.v` 14.9 s -> 16.0 s file total; audits print
+         the baseline axiom (`eq_rect_eq`) alone.  All inside 30(d).
+     (d) The named wall (honest scope): ctrees carries NO wbisim-level br2
+         congruence (searched; only `step_wb_brS` at BrS), and the
+         sbisim-idiom congruence attempt (`play; inv_trans; eauto 7 with
+         trans`, 2.27 s) left goals - so moving BOTH br2 arms by the IH
+         (arbitrary binary Choice trees, or spine arms that are composite
+         App/Seq candidates) needs a new wbisim congruence lemma or the
+         equ-level route with a left-congruence companion (bullet order =
+         the `if b` arm mapping, recorded).  Composite arms' queue
+         behaviour additionally rides the RewSound chain at prim budgets.
+         This is the next T8 increment's decision point, not this landing.
+     (e) Unchanged: the fuel-6 divergence pin (29(d)); the p534
+         iter-CONTEXT walls; Q-001/Q-002 owed to the Verse team.  The
+         general adequacy statement of 28(e)/29(e) now holds OVER THE
+         FRAGMENTS above; the unrestricted candidate-set equality (any
+         expression, composite candidates) remains the open T8 goal.
+
 ## 9. Known reference anchors
 
 - Verse papers: simon.peytonjones.org/oplss-26/ ; OPLSS authoritative lecture PDFs at

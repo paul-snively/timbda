@@ -75,6 +75,7 @@
  *)
 
 From Stdlib Require Import ZArith List.
+From Stdlib Require Import Lia.   (* increment 10 (2026-12-20): fuel-bound side conditions *)
 (* Stdlib.Bool is deliberately NOT imported here: its exported `&&&` notation
    at level 40 clashes hard with the ctrees chain's level-59 requirement (a
    load-time clash in either import order).  Bool arrives transitively
@@ -1240,6 +1241,171 @@ Proof.
   apply iter_loop_denote.
 Qed.
 
+(* ---------- T8 step 5: the general adequacy theorem for the decidable
+   spine+Choice fragment (increment 10, 2026-12-20, probe docs/probes/p543/,
+   PLAN decision 33) ----------
+   The first adequacy statement that REPLACES fuel-pinned bridge instances
+   instead of extending them.  Over the candidate-spine fragment `cspine`
+   (the n-ary candidate set of the section-6 reading: Ret/Glob/Fail atoms
+   right-nested under Choice), for EVERY queue fuel k (no hypothesis - the
+   Eval.v frag block gives eval_run k e = flatten e), every denote fuel
+   F >= spine_fuel e (spine depth: each Choice peels one unit) and every
+   leaf fuel G >= 1:
+
+     denE nil e F  ≈  cand_tree (eval_run k e) G.
+
+   Composition (all measured, probe p543): atomic denotations at nil env are
+   fuel-independent as DEFINITIONAL equalities once fuel >= 1
+   (frag_atom_collapse); plain Leibniz `rewrite` reaches inside a br2 under
+   an `≈` goal (witnessed in the probe - this is the usable congruence;
+   ctrees still carries no wbisim-level br2 congruence and its equ-level
+   `br2_commut/br2_idem` are `~`-transported only, so NO new coinduction is
+   introduced anywhere: the single spine-side congruence is the landed
+   equ-level `br2_congr_r_E` (Bridge_Fair6's composition note), bracketing
+   of left-nested Choice spines is the landed `Br2_Assoc_W`, and fuel
+   peeling is the definitional `denE_choice_E` (cbn is deliberately NOT used
+   for Choice peels: it normalizes constructor-headed single-arm leaves away
+   before the collapses can match them - measured snag).  Every proof here
+   is ms-class; the generalization beyond the atom spine (composite arms,
+   arbitrary binary Choice trees) needs a wbisim-level br2 congruence and
+   stands as the named next wall (decision 33(d)). *)
+
+Lemma frag_atom_collapse : forall (e : Expr) (F G : nat),
+  is_atom e = true -> F >= 1 -> G >= 1 -> denE nil e F = denE nil e G.
+Proof.
+  intros e F G He HF HG. destruct e; cbn in He; try discriminate He.
+  - destruct F; [lia | destruct G; [lia | cbn [denE]; reflexivity]].
+  - destruct F, G; cbn [denE]; reflexivity.
+  - destruct F; [lia | destruct G; [lia | cbn [denE]; reflexivity]].
+Qed.
+
+Lemma is_atom_frag : forall e, is_atom e = true -> frag e.
+Proof.
+  intros e He. destruct e; cbn in He; try discriminate He.
+  - apply FragRet.
+  - apply FragGlob.
+  - apply FragFail.
+Qed.
+
+Lemma flatten_atom : forall e, is_atom e = true -> flatten e = e :: @nil Expr.
+Proof.
+  intros e He. destruct e; cbn in He; try discriminate He; cbn [flatten]; reflexivity.
+Qed.
+
+(* candidate spines: the n-ary candidate set of the section-6 reading *)
+Inductive cspine : Expr -> Prop :=
+| CSPRet  : forall v, cspine (Ret v)
+| CSPGlob : forall g, cspine (Glob g)
+| CSPFail : cspine Fail
+| CSPCons : forall a r, is_atom a = true -> cspine r -> cspine (Choice a r).
+
+Fixpoint spine_fuel (e : Expr) : nat :=
+  match e with
+  | Choice _ r => S (spine_fuel r)
+  | _ => 1
+  end.
+
+Lemma spine_fuel_ge1 : forall e, spine_fuel e >= 1.
+Proof.
+  induction e; cbn [spine_fuel]; lia.
+Qed.
+
+Lemma cspine_frag : forall e, cspine e -> frag e.
+Proof.
+  intros e He. induction He as [v | g | | a r Ha Hr IH].
+  - apply FragRet.
+  - apply FragGlob.
+  - apply FragFail.
+  - constructor; [apply is_atom_frag; exact Ha | exact IH].
+Qed.
+
+Lemma cspine_flatten_spec : forall e : Expr, cspine e ->
+  exists c rest, flatten e = c :: rest.
+Proof.
+  induction 1 as [ v | g | | a r Ha Hr IH ].
+  - exists (Ret v), (@nil Expr). reflexivity.
+  - exists (Glob g), (@nil Expr). reflexivity.
+  - exists Fail, (@nil Expr). reflexivity.
+  - destruct IH as [c [rest Hrest]].
+    cbn [flatten]. rewrite (flatten_atom a Ha), Hrest. cbn [app].
+    exists a, (c :: rest). reflexivity.
+Qed.
+
+(* the cons bracketing of cand_tree as a pure definitional equation over
+   two explicit cons heads (the replacement for `cbn [cand_tree]`, which
+   eats too many heads once the list is constructor-shaped) *)
+Lemma cand_tree_cons_eq : forall (a c : Expr) (l : list Expr) (G : nat),
+  cand_tree (a :: c :: l) G = br2 (denE nil a G) (cand_tree (c :: l) G).
+Proof. cbn [cand_tree]. reflexivity. Qed.
+
+Lemma cspine_adequacy_E : forall (e : Expr), cspine e ->
+  forall (F G : nat), F >= spine_fuel e -> G >= 1 ->
+  denE nil e F ≅ cand_tree (flatten e) G.
+Proof.
+  intros e He. induction He as [v | g | | a r Ha Hr IH]; intros F G HF HG.
+  - cbn [flatten cand_tree].
+    rewrite (frag_atom_collapse (Ret v) F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [flatten cand_tree].
+    rewrite (frag_atom_collapse (Glob g) F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [flatten cand_tree].
+    rewrite (frag_atom_collapse Fail F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [spine_fuel] in HF. destruct F as [| F']; [lia | ].
+    cbn [denE flatten]. rewrite (flatten_atom a Ha). cbn [app].
+    assert (Hp : spine_fuel r >= 1) by apply spine_fuel_ge1.
+    assert (Hf1 : F' >= 1) by lia.
+    rewrite (frag_atom_collapse a F' G Ha Hf1 HG).
+    destruct (cspine_flatten_spec r Hr) as [c [rest Hrest]]. rewrite Hrest.
+    rewrite cand_tree_cons_eq.
+    apply br2_congr_r_E.
+    rewrite <- Hrest. apply IH; [lia | exact HG].
+Qed.
+
+Theorem CSP_Adequacy : forall (e : Expr), cspine e ->
+  forall (k F G : nat), F >= spine_fuel e -> G >= 1 ->
+  denE nil e F ≈ cand_tree (eval_run k e) G.
+Proof.
+  intros e He k F G HF HG.
+  rewrite (eval_run_frag k e (cspine_frag e He)).
+  apply equ_wbisim_subrelation. apply (cspine_adequacy_E e He F G HF HG).
+Qed.
+
+(* pinned instance: three candidates, denote fuel 3, queue fuel 7, leaf fuel 1 *)
+Definition csp3 : Expr :=
+  Choice (Ret (VInt 1)) (Choice (Ret (VInt 2)) Fail).
+
+Example CSP_Adequacy_3 :
+  denE nil csp3 3 ≈ cand_tree (eval_run 7 csp3) 1.
+Proof.
+  apply CSP_Adequacy.
+  - apply CSPCons; [reflexivity | apply CSPCons; [reflexivity | apply CSPFail]].
+  - cbn [spine_fuel csp3]; lia.
+  - lia.
+Qed.
+
+(* the left-nested bracketing closes at the TOP level with Br2_Assoc_W:
+   fuel peeling uses the definitional denE_choice_E, not cbn, so the
+   single-arm leaves are not normalized away before the Leibniz collapses. *)
+Lemma denE_choice_E : forall (rho : env) (e1 e2 : Expr) (n : nat),
+  denE rho (Choice e1 e2) (S n) = br2 (denE rho e1 n) (denE rho e2 n).
+Proof. reflexivity. Qed.
+
+Lemma Bridge_LeftNest2 : forall (a b c : Val) (F G : nat),
+  F >= 3 -> G >= 1 ->
+  denE nil (Choice (Choice (Ret a) (Ret b)) (Ret c)) F
+    ≈ cand_tree (flatten (Choice (Choice (Ret a) (Ret b)) (Ret c))) G.
+Proof.
+  intros a b c F G HF HG.
+  cbn [flatten app].
+  destruct F as [| F1]; [lia | ]. rewrite denE_choice_E.
+  destruct F1 as [| F2]; [lia | ]. rewrite denE_choice_E.
+  assert (H2 : F2 >= 1) by lia.
+  rewrite (frag_atom_collapse (Ret c) (S F2) G ltac:(reflexivity) ltac:(lia) HG).
+  rewrite (frag_atom_collapse (Ret a) F2 G ltac:(reflexivity) H2 HG).
+  rewrite (frag_atom_collapse (Ret b) F2 G ltac:(reflexivity) H2 HG).
+  cbn [cand_tree].
+  apply Br2_Assoc_W.
+Qed.
+
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -1261,6 +1427,9 @@ Print Assumptions RewSound_IterAll_Glob.
 Print Assumptions Bridge_IterHC.
 Print Assumptions Bridge_IterHC6.
 Print Assumptions Bridge_IterLoop.
+Print Assumptions cspine_adequacy_E.
+Print Assumptions CSP_Adequacy.
+Print Assumptions Bridge_LeftNest2.
 Print Assumptions RewSound_IterIf.
 Print Assumptions RewSound_DotDot.
 Print Assumptions RewSound_Cons.

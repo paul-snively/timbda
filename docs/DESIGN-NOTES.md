@@ -1258,6 +1258,37 @@ step 4, the first iter bridges; measured facts:
   App-e2 `bind_sret_l` peel recurs.  Cost shape of bridges: the wbisim/vm
   `Qed.` re-checks (~2.4 s) dominate, the tactics are ms.
 
+Increment 10 (2026-12-20, probe docs/probes/p543/, PLAN decision 33) - T8
+step 5, the first GENERAL adequacy theorems; measured facts:
+
+- Adequacy without normalization: over `frag` (Ret/Glob/Fail atoms under
+  binary Choice) the evaluator is definitional - `eval_run k e = flatten e`
+  for EVERY k, no fuel hypothesis (`eval_run_frag`).  Atoms have no head
+  redex, Choice lanes split for free; increment 9's fuel pins (k = 0..24)
+  were instances of this theorem.
+- Over `cspine` (atom left arms, right-nested - the n-ary candidate set of
+  the section-6 reading) the adequacy `denE nil e F ≈ cand_tree (eval_run k
+  e) G` lands for every k, every denote fuel F >= spine depth, every leaf
+  fuel G >= 1 (`CSP_Adequacy`), closing at `≅` under the landed
+  `br2_congr_r_E` + `equ_wbisim_subrelation` and at the top with
+  `Br2_Assoc_W` for the left-nested bracketing (`Bridge_LeftNest2`).
+- Architecture fact (decision 33(b)): the usable congruence for fuel shifts
+  is plain LEIBNIZ rewriting - it reaches inside `br2` under `≈` goals with
+  no Proper lookup (ctrees has no wbisim-level br2 congruence; the search
+  and the failed `play`-idiom congruence are recorded in p543).  No new
+  coinduction landed anywhere in the increment; every new command is <= 2 ms
+  (`-time`), `Denotation.v` 14.9 s -> 16.0 s file total.
+- cbn discipline (measured snags): `cbn [denE]` normalizes constructor-
+  headed fuel arms (`denE nil (Ret c) (S F)`) away before Leibniz collapses
+  can match them - Choice peels use the definitional `denE_choice_E`;
+  `cbn [cand_tree]` eats every cons head of a constructor-shaped list -
+  bracketing uses the definitional `cand_tree_cons_eq`; `lia` needs the
+  cbn-reduced (`Fixpoint`-iota'd) fuel bound to see it.
+- Scope wall kept named: moving BOTH br2 arms by an IH (binary Choice trees,
+  composite App/Seq candidate arms) needs a wbisim-level br2 congruence or
+  the equ route with a left-congruence companion (bullet order = the
+  `if b` arm mapping); next increment's decision point.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper
