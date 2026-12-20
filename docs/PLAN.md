@@ -1758,6 +1758,65 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         at discarded positions; the fuel-transfer side condition now has a
         measured shape: per-instance budgets, exact prim budget per arm.
         Queue otherwise unchanged after decision 28(e).
+    (f) (2026-12-19 dated amendment, probe docs/probes/p539/, decision 30.)
+        The (d) wall is a normalization-budget artifact, not a structural
+        fuel fact.  The plain equ peel of the arm at fuel 6 completes: 645 s
+        measured 2026-12-18 (raw log lost in the 2026-12-19 server restart),
+        re-established 2026-12-19 at 980 s under memory load (a 900 s
+        attempt just missed).  Cost grows ~x4-5 per fuel unit (16 s at 5,
+        146 s / 365 s at the seq2@6 net, 645 s / 980 s at the arm at 6);
+        the mechanism is cbn match-duplication on concrete-fuel nets
+        (delta-list bisection in the probe: `cbn [denE]` alone ~1 s on the
+        fuel-6 arm goal, adding `denE_tup`/`apply_c` stops completing).  With
+        the chain architecture of decision 30 the same fuel-6 arm fact and
+        the fuel-7 spine bridge land in ms-class proofs: the open spine item
+        of (d) is CLOSED by `Bridge_Spine7`; the fuel-6 queue/denotation
+        divergence pinned in (d) stands unchanged; the general adequacy claim
+        and the mid-loop iter wall stay open as stated.
+
+30. (2026-12-19) **T8 step 3 closes at the three-layer oo-spine (`Bridge_
+    Spine7`, fuel 7): bridges are assembled from rows, not fresh
+    normalizations; the proof-cost budget rule is adopted.**
+    (a) Architecture (probe docs/probes/p539/).  No bridge-layer fact closes
+        by a fresh concrete-fuel normalization any more (decision 29(f)).
+        The chain: `Denote_Seq_E` (symbolic-fuel step lemma, the
+        `Denote_Choice` pattern, ms-class) peels the spine; every prim arm
+        rewrites on `Denote_Prim2_E` - ONE equ companion of the landed
+        `RewSound_Prim2` row, proved once at symbolic fuel and covering every
+        2-ary prim including PAdd - at its exact budget (add/mul at S^5 0,
+        sub at S^5 1); `prim_app` unfolds definitionally to the arm shape so
+        `change` lands arms on the row's left side; `denE_ret_closeE` and the
+        vm_compute prim pins (`prim_total_PAdd_5/PMul_20/PSub_8`) close the
+        Ret heads and the arithmetic.  Interleaving law (measured): `rewrite`
+        does not reach `denE` occurrences inside continuation lambdas
+        ("Nothing to rewrite"), so each peel (`bind_sret_l` + beta/iota via
+        `cbn [sret]`) must expose the next arm at the head before rewriting
+        it; a naive arm-rewrite-then-normalize order was tried and died in
+        the fuel-6 net wall (90 s kills, probe transcripts).
+    (b) Landing: `coq/Denotation.v` fast block + `oo_spine`, `oo7_queue`
+        (vm_compute: `[Ret (VInt 8)]`), `oo7_closeE`, `Bridge_Spine7`
+        (denote 7 / queue 7 / leaf 7); audits print the corpus baseline
+        axiom alone (`Eqdep.Eq_rect_eq.eq_rect_eq`), in Denotation.v and
+        KernelTest.v.
+    (c) Amendments (statements unchanged, proofs replaced, measured
+        before/after): `seq2_closeE6` 146 s -> chain ms-class; `add5_closeE`
+        16 s -> row instance ms-class; `ret20_closeE6` peel -> head pin.  New
+        cost: `Denote_Prim2_E` ~25 s standalone (same cost class as every
+        landed Fig. 10 row - they dominate the 565 s build together), the
+        rest of the block <1 s; the tree build drops correspondingly (gate
+        measurement).
+    (d) Budget rule (user ruling 2026-12-19): proof machinery in this kernel
+        must run ms-10 s class; no lemma exceeding ~10 s may land without a
+        PLAN-justified exemption, and existing over-budget peels are amended
+        into the chain architecture when they are touched.  Kernel speed
+        claims live on the vm_compute queue pins and the M4 native
+        differential lane; tree-identity claims live on rows, congruences and
+        coinduction - not on normalization marathons (a 565 s kernel build
+        was ruled unacceptable for what it proves).
+    (e) Unchanged: the general adequacy statement (`candidate_set (eval_run
+        e) = candidate_set (sem e)`) and its observation-candidate reading
+        (29(e)); the mid-loop iter fuel wall (28/29); the fuel-6 divergence
+        pin (29(d)).
 
 ## 9. Known reference anchors
 

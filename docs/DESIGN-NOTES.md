@@ -1145,9 +1145,58 @@ banks these:
   the denotation side (13.4's reading) while the queue fires them into the
   lane.  `candidate_set (sem e)` in the eventual adequacy claim therefore
   means observation candidates, not bag candidates.
+  (2026-12-19 dated amendment, probe `docs/probes/p539/`, PLAN decision 30:
+  the fuel-7 spine bridge is CLOSED via the chain architecture below; the
+  budget sentence stands as a statement about fresh normalizations.)
 - all four bridges print exactly the corpus baseline axiom
   (`Eqdep.Eq_rect_eq.eq_rect_eq` - the ctrees coinduction/Program transport,
   Denotation.v header): no new axiom debt from the bridge layer.
+
+**Fast-chain design facts (added 2026-12-19, T8 step 3 close; probe
+`docs/probes/p539/`, PLAN decision 30).**  Closing the fuel-7 spine bridge,
+and re-proving the two over-budget peels, banks these:
+- the fuel wall is a concrete-fuel normalization artifact.  Delta-list
+  bisection on the fuel-6 arm goal: `cbn [denE]` alone ~1 s; adding the
+  mutual-fixpoint heads (`denE_tup`, `apply_c`) never completes (60-90 s
+  budgets); everything but the fixpoints completes instantly.  Mechanism:
+  concrete-fuel unfolding materializes nested matches on neutral scrutinees
+  inside continuations, and `cbn` (cbnameless) duplicates those branches
+  (|SResult| at each bind, |Val| at each `apply_c` head), layer on layer -
+  the measured ~x4-5 per fuel unit (16 s / 146 s / 645 s on 2026-12-18;
+  the raw logs of that day were lost in a session-server restart, and the
+  load-bearing peels were re-measured on 2026-12-19: seq2@6 in 365 s and
+  the arm@6 in 980 s - a 900 s attempt missed it under memory load).
+  Symbolic fuel is immune: unfolding stops at the fuel variable,
+  which is why every landed `RewSound_*` row is ms-class.
+- therefore chains, not peels: `Denote_Seq_E` (symbolic `Seq` step lemma,
+  the `Denote_Choice` pattern) + ONE equ companion row `Denote_Prim2_E`
+  (the landed foldprim peel restated at `≅`; it covers every 2-ary prim
+  including PAdd, so no per-op equ rows) + `denE_ret_closeE` head pins +
+  vm_compute prim-table pins.  `prim_app` unfolds definitionally to the arm
+  shape, so `change` lands each arm on the row's left side; arms then sit at
+  their exact row budgets (add/mul at S^5 0 = 5, sub at S^5 1 = 6).
+- `rewrite` does not reach `denE` occurrences inside continuation lambdas
+  (measured: "Nothing to rewrite" on the `SOk _` arm after `Denote_Seq_E`),
+  so chain steps alternate peel and rewrite: `bind_sret_l`, then `cbn [sret]`
+  (beta + iota) exposes the next arm AT THE HEAD, then the arm rewrites.  A
+  rewrite-first-then-normalize order was measured dead in the wall it was
+  meant to dodge (90 s kills on the fuel-6 net).
+- fuel arithmetic, measured curve (`p539e_fuelcurve.v`, rc=0, 34 s): the add
+  arm is stuck at 2/3/4 and answers `VInt 5` at 5 - `App` decrements once for
+  the head arm and once for the TupE node (`denE_tup rho es nil n`), and
+  `denE_tup` spends one more unit per list element, so a 2-argument arm needs
+  fuel >= S^5 0.  `Compute`/`vm_compute` on stuck sub-budget arms diverges
+  into the ctrees observation cofix (120 s no-converge measured) - stuck
+  readings are stated at `≅` and closed by the peeling loop (the p538 idiom).
+- amended peels (statements unchanged): `seq2_closeE6` 146 s -> chain,
+  `add5_closeE` 16 s -> row instance, `ret20_closeE6` -> head pin; the new
+  block's only cost above ms-class is `Denote_Prim2_E` (~25 s standalone,
+  same class as every landed Fig. 10 row).  Proof-cost budget rule adopted
+  (decision 30(d)): nothing over ~10 s lands without PLAN justification;
+  speed claims ride the vm_compute pins and the M4 differential lane.
+- `Bridge_Spine7` (denote 7 / queue 7 / leaf 7, `oo7_queue` vm_compute pin
+  `[Ret (VInt 8)]`) prints the corpus baseline axiom alone, like the p538
+  bridges.
 
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 

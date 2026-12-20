@@ -939,3 +939,9 @@ Print Assumptions Bridge_Choice2.
 Print Assumptions Bridge_Fair6.
 Print Assumptions Bridge_App5.
 Print Assumptions Bridge_Seq6.
+
+(* T8 step 3 close (2026-12-19, probe docs/probes/p539/, PLAN decision 30):
+   the spine bridge and its chain components print the same single axiom. *)
+Print Assumptions Denote_Prim2_E.
+Print Assumptions Denote_Seq_E.
+Print Assumptions Bridge_Spine7.

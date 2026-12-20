@@ -560,7 +560,16 @@ Proof. intros. t1_norm; reflexivity. Qed.
    candidates have no aligned fuel; and kernel_cbn normalization of a prim
    App explodes once its arm fuel exceeds the exact S^5 budget (arm at 5:
    16 s; arms at 6, 7, 8: no completion in 60-120 s, foldprim variant
-   included), so instances can only land at budget-aligned fuels. *)
+   included), so instances can only land at budget-aligned fuels.
+   (2026-12-19 dated amendment, probe docs/probes/p539/, PLAN decision 30:
+   the wall is a NORMALIZATION-BUDGET artifact, not a fuel-alignment
+   impossibility - the plain arm@6 peel completes (measured 645 s on
+   2026-12-18; 980 s on the 2026-12-19 rerun under memory load, which a
+   900 s budget just missed), cost growing ~x4-5 per fuel unit
+   (16 s / 146 s / 645 s), and the fuel-7 spine
+   closes in ms-class chain cost as `Bridge_Spine7` lands below.  The
+   fuel-6 disagreement between queue and uniform-fuel denotation stands as
+   pinned; the general adequacy statement stays open.) *)
 Fixpoint cand_tree (es : list Expr) (lf : nat) : ctree void1 B2 SResult :=
   match es with
   | nil => sret SFail
@@ -617,10 +626,103 @@ Qed.
 Ltac t1_eq := kernel_cbn;
   repeat (first [ rewrite bind_sret_l | progress kernel_cbn ]).
 
+(* ---------- fast chains for the bridge layer (2026-12-19, probe
+   docs/probes/p539/, PLAN decision 30) ----------
+   Decision 29(d) measured `kernel_cbn` peels growing ~x4-5 per fuel unit on
+   concrete-fuel prim arms (arm@5: 16 s; seq2@6: 146 s; arm@6: 645 s).  The
+   p539 delta-list bisection localizes the mechanism: at concrete fuel the
+   unfoldings materialize nested neutral matches inside continuations, and
+   `cbn` (cbnameless) duplicates those match branches per layer - on the
+   fuel-6 arm goal `cbn [denE]` alone is ~1 s, while adding `apply_c` /
+   `denE_tup` to the delta list stops completing.  Symbolic fuel is immune:
+   unfolding stops at the fuel variable, which is why the landed `RewSound_*`
+   rows are ms-class.  The block below therefore proves every bridge-layer
+   fact from (1) head pins, (2) one equ companion of the landed
+   `RewSound_Prim2` row, proved once at symbolic fuel - it covers every
+   2-ary prim including PAdd - (3) a symbolic-fuel `Seq` step lemma (the
+   `Denote_Choice` pattern), and (4) vm_compute prim-table pins.  `prim_app`
+   unfolds definitionally to the arm shape, so `change` lands each arm on
+   the row's left side.  Interleaving note (measured, probe p539dbg1):
+   `rewrite` does not reach a `denE` occurrence inside a continuation
+   lambda, so each peel (`bind_sret_l` + beta/iota) must expose the next arm
+   at the head before rewriting it. *)
+
+(* kernel prim-table pins (vm_compute, ms-class) *)
+Lemma prim_total_PAdd_5 : prim_total PAdd [VInt 2; VInt 3] = PRes (VInt 5).
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma prim_total_PMul_20 : prim_total PMul [VInt 4; VInt 5] = PRes (VInt 20).
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma prim_total_PSub_8 : prim_total PSub [VInt 9; VInt 1] = PRes (VInt 8).
+Proof. vm_compute. reflexivity. Qed.
+
+(* Ret head, fuel-independent *)
+Lemma denE_ret_closeE : forall (v : Val) (f : nat),
+  denE nil (Ret v) (S f) ≅ sret (SOk (closeV 0 nil v)).
+Proof. intros. rewrite denE_ret_S. reflexivity. Qed.
+
+(* Equ companion of the Fig. 10 Prim2 row: the landed `RewSound_Prim2` peel
+   verbatim (foldprim variant), stated at `≅` so the chains above the ≈
+   transport rewrite with it. *)
+Lemma Denote_Prim2_E : forall (p : Prim) (v1 v2 v : Val) (rho : env) (f : nat),
+  prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PRes (closeV 0 rho v) ->
+  denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
+    ≅ denE rho (Ret v) (S (S (S (S (S f))))).
+Proof.
+  intros p v1 v2 v rho f Hprim.
+  kernel_cbn_foldprim;
+  repeat (first [ rewrite bind_sret_l | progress kernel_cbn_foldprim ]).
+  rewrite Hprim. kernel_cbn. reflexivity.
+Qed.
+
+(* Symbolic-fuel step lemma for Seq (the Denote_Choice pattern). *)
+Lemma Denote_Seq_E : forall (e1 e2 : Expr) (rho : env) (f : nat),
+  denE rho (Seq e1 e2) (S f)
+  ≅ denE rho e1 f >>= fun r1 =>
+      match r1 with
+      | SOk _ => denE rho e2 f
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+(* amended proof 2026-12-19 (decision 30; statement unchanged): was a 16 s
+   `t1_eq` peel (decision 29(d)); now a row instance, ms-class. *)
 Lemma add5_closeE :
   denE nil (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)])) 5
     ≅ sret (SOk (VInt 5)).
-Proof. t1_eq. reflexivity. Qed.
+Proof.
+  change (App (Ret (VPrim PAdd)) (TupE [Ret (VInt 2); Ret (VInt 3)]))
+    with (prim_app PAdd [Ret (VInt 2); Ret (VInt 3)]).
+  rewrite (Denote_Prim2_E PAdd (VInt 2) (VInt 3) (VInt 5) nil 0 prim_total_PAdd_5).
+  rewrite denE_ret_closeE. cbn [closeV Z.add]. reflexivity.
+Qed.
+
+Lemma mul5_closeE :
+  denE nil (App (Ret (VPrim PMul)) (TupE [Ret (VInt 4); Ret (VInt 5)])) 5
+    ≅ sret (SOk (VInt 20)).
+Proof.
+  change (App (Ret (VPrim PMul)) (TupE [Ret (VInt 4); Ret (VInt 5)]))
+    with (prim_app PMul [Ret (VInt 4); Ret (VInt 5)]).
+  rewrite (Denote_Prim2_E PMul (VInt 4) (VInt 5) (VInt 20) nil 0 prim_total_PMul_20).
+  rewrite denE_ret_closeE. cbn [closeV Z.mul]. reflexivity.
+Qed.
+
+(* the arm that decision 29(d)'s budget wall put out of reach: it lands as a
+   row instance at its S^5 1 = 6 budget, ms-class *)
+Lemma sub6_closeE :
+  denE nil (App (Ret (VPrim PSub)) (TupE [Ret (VInt 9); Ret (VInt 1)])) 6
+    ≅ sret (SOk (VInt 8)).
+Proof.
+  change (App (Ret (VPrim PSub)) (TupE [Ret (VInt 9); Ret (VInt 1)]))
+    with (prim_app PSub [Ret (VInt 9); Ret (VInt 1)]).
+  rewrite (Denote_Prim2_E PSub (VInt 9) (VInt 1) (VInt 8) nil 1 prim_total_PSub_8).
+  rewrite denE_ret_closeE. cbn [closeV Z.sub]. reflexivity.
+Qed.
+
+Lemma ret8_closeE7 : denE nil (Ret (VInt 8)) 7 ≅ sret (SOk (VInt 8)).
+Proof. rewrite denE_ret_closeE. cbn [closeV]. reflexivity. Qed.
 
 Lemma ret5_closeE : denE nil (Ret (VInt 5)) 5 ≅ sret (SOk (VInt 5)).
 Proof. t1_eq. reflexivity. Qed.
@@ -672,11 +774,23 @@ Definition seq2 : Expr :=
 Example seq2_queue : eval_run 6 seq2 = (Ret (VInt 20)) :: @nil Expr.
 Proof. vm_compute. reflexivity. Qed.
 
+(* amended proof 2026-12-19 (decision 30; statement unchanged): the 146 s
+   `t1_eq` peel (decision 29(b)/(d)) replaced by the Denote_Seq_E chain,
+   ms-class.  The peel's measured cost is kept in the probe log. *)
 Lemma seq2_closeE6 : denE nil seq2 6 ≅ sret (SOk (VInt 20)).
-Proof. unfold seq2. t1_eq. reflexivity. Qed.
+Proof.
+  unfold seq2.
+  rewrite Denote_Seq_E.
+  rewrite add5_closeE.             (* head arm *)
+  rewrite bind_sret_l.
+  cbn [sret].                      (* beta + iota: mul arm exposed at the head *)
+  rewrite mul5_closeE.
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 30; statement unchanged): head pin. *)
 Lemma ret20_closeE6 : denE nil (Ret (VInt 20)) 6 ≅ sret (SOk (VInt 20)).
-Proof. t1_eq. reflexivity. Qed.
+Proof. rewrite denE_ret_closeE. cbn [closeV]. reflexivity. Qed.
 
 Lemma Bridge_Seq6 :
   denE nil seq2 6 ≈ cand_tree (eval_run 6 seq2) 6.
@@ -687,6 +801,42 @@ Proof.
   transitivity (sret (SOk (VInt 20))).
   - apply seq2_closeE6.
   - symmetry. apply ret20_closeE6.
+Qed.
+
+(* ---------- T8 step 3 closes at the three-layer oo-spine, fuel 7
+   (2026-12-19; probe docs/probes/p539/, PLAN decision 30).  Decision 29(d)
+   left this open: its first aligning fuel (7) puts the sub arm at 6, beyond
+   the measured concrete-fuel normalization wall - 645 s for the plain peel.
+   The arm and the spine close as chain instances instead (denote 7 /
+   queue 7 / leaf 7): Seq peels symbolically, both arms rewrite on the
+   Denote_Prim2_E row at their exact budgets (add/mul at S^5 0, sub at
+   S^5 1), and the head pins carry the Ret closings. *)
+Definition oo_spine : Expr :=
+  Seq seq2 (App (Ret (VPrim PSub)) (TupE [Ret (VInt 9); Ret (VInt 1)])).
+
+Example oo7_queue : eval_run 7 oo_spine = (Ret (VInt 8)) :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma oo7_closeE : denE nil oo_spine 7 ≅ sret (SOk (VInt 8)).
+Proof.
+  unfold oo_spine.
+  rewrite Denote_Seq_E.            (* spine -> bind (denE nil seq2 6) K *)
+  rewrite seq2_closeE6.            (* head arm *)
+  rewrite bind_sret_l.
+  cbn [sret].                      (* beta + iota: sub arm exposed at the head *)
+  rewrite sub6_closeE.
+  reflexivity.
+Qed.
+
+Lemma Bridge_Spine7 :
+  denE nil oo_spine 7 ≈ cand_tree (eval_run 7 oo_spine) 7.
+Proof.
+  change (eval_run 7 oo_spine) with ((Ret (VInt 8)) :: @nil Expr).
+  cbn [cand_tree]. unfold oo_spine.
+  apply equ_wbisim_subrelation.
+  transitivity (sret (SOk (VInt 8))).
+  - apply oo7_closeE.
+  - symmetry. apply ret8_closeE7.
 Qed.
 
 (* ---------- axiom audit ---------- *)
@@ -703,3 +853,6 @@ Print Assumptions Bridge_Choice2.
 Print Assumptions Bridge_Fair6.
 Print Assumptions Bridge_App5.
 Print Assumptions Bridge_Seq6.
+Print Assumptions Denote_Prim2_E.
+Print Assumptions Denote_Seq_E.
+Print Assumptions Bridge_Spine7.
