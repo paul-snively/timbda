@@ -1802,9 +1802,14 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         before/after): `seq2_closeE6` 146 s -> chain ms-class; `add5_closeE`
         16 s -> row instance ms-class; `ret20_closeE6` peel -> head pin.  New
         cost: `Denote_Prim2_E` ~25 s standalone (same cost class as every
-        landed Fig. 10 row - they dominate the 565 s build together), the
-        rest of the block <1 s; the tree build drops correspondingly (gate
-        measurement).
+        landed Fig. 10 row - they dominate the build together), the rest of
+        the block <1 s.  Measured build effect (single-file A/B against the
+        same installed kernel, 2026-12-19): `Denotation.v` 556 s (landing-9
+        text) -> 405 s (landing text); the gate kernel-lane buildPhase for
+        the landing tree: 8 min 58 s.  (Naming note: the chain row compiled
+        in the probe as `RewSound_Prim2_E`; the rules-audit lane reserves the
+        `RewSound_*` prefix for ctor rows, so the landed name is
+        `Denote_Prim2_E`.)
     (d) Budget rule (user ruling 2026-12-19): proof machinery in this kernel
         must run ms-10 s class; no lemma exceeding ~10 s may land without a
         PLAN-justified exemption, and existing over-budget peels are amended

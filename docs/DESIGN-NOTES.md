@@ -1191,7 +1191,12 @@ and re-proving the two over-budget peels, banks these:
 - amended peels (statements unchanged): `seq2_closeE6` 146 s -> chain,
   `add5_closeE` 16 s -> row instance, `ret20_closeE6` -> head pin; the new
   block's only cost above ms-class is `Denote_Prim2_E` (~25 s standalone,
-  same class as every landed Fig. 10 row).  Proof-cost budget rule adopted
+  same class as every landed Fig. 10 row).  Measured build effect (single-
+  file A/B against the same installed kernel): `Denotation.v` 556 s ->
+  405 s; gate kernel-lane buildPhase 8 min 58 s.  Naming: the chain row
+  compiled in the probe as `RewSound_Prim2_E` - the rules-audit lane
+  reserves `RewSound_*` for ctor rows, so it landed as `Denote_Prim2_E`.
+  Proof-cost budget rule adopted
   (decision 30(d)): nothing over ~10 s lands without PLAN justification;
   speed claims ride the vm_compute pins and the M4 differential lane.
 - `Bridge_Spine7` (denote 7 / queue 7 / leaf 7, `oo7_queue` vm_compute pin

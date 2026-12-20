@@ -3,7 +3,12 @@
 Landing: PLAN decision 30 (+ dated amendment 29(f)); tree changes in
 `coq/Denotation.v` (fast block + `Bridge_Spine7`; amended proofs for
 `seq2_closeE6`, `add5_closeE`, `ret20_closeE6`) and `coq/tests/KernelTest.v`
-(audit prints).
+(audit prints).  Build effect, measured 2026-12-19 (single-file A/B against
+the same installed kernel): `Denotation.v` 556 s (landing-9 text) -> 405 s
+(landing text); gate kernel-lane buildPhase 8 min 58 s; gate verdict
+`nix failures: 0  watchdog kills: 0` (first run: one rules-audit failure on
+the `RewSound_*` ctor-row reservation, fixed by the naming change recorded
+below).
 
 ## Session honesty note
 
@@ -26,7 +31,12 @@ before the tree was touched (amended `add5_closeE` / `seq2_closeE6` /
 `ret20_closeE6` proofs included, shadowing the landed names; `Print
 Assumptions` on `Denote_Prim2_E`, `Denote_Seq_E`, `seq2_closeE6`,
 `oo7_closeE`, `Bridge_Spine7` each prints the corpus baseline axiom
-`Eqdep.Eq_rect_eq.eq_rect_eq` alone).  Prefix slices (same kernel):
+`Eqdep.Eq_rect_eq.eq_rect_eq` alone).  The chain row compiled under the name
+`RewSound_Prim2_E`; it landed as `Denote_Prim2_E` because the rules-audit
+gate lane reserves the `RewSound_*` prefix for ctor rows (first gate run
+failed exactly there - `FAIL no RewSound_* lemma without a ctor row
+[Prim2_E]` - and the rename is a pure naming fix, recorded honestly).
+Prefix slices (same kernel):
 pins + Ret head 0 s; `Denote_Prim2_E` ~25 s; `Denote_Seq_E` ~0 s;
 arms + chains + spine bridge + prints ~3 s total.  The single over-ms
 lemma is the equ companion row itself - same cost class as every landed
