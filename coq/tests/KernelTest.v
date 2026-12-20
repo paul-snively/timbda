@@ -962,3 +962,9 @@ Print Assumptions Bridge_IterLoop.
 Print Assumptions eval_run_frag.
 Print Assumptions CSP_Adequacy.
 Print Assumptions Bridge_LeftNest2.
+
+(* Increment 11 (2026-12-20, probe docs/probes/p544/, PLAN decision 34): the
+   general binary-Choice adequacy over all of frag - the sbisim-level theorem
+   and its wbisim lift print the same single axiom. *)
+Print Assumptions frag_adequacy_S.
+Print Assumptions frag_adequacy.

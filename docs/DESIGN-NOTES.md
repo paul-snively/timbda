@@ -1289,6 +1289,48 @@ step 5, the first GENERAL adequacy theorems; measured facts:
   the equ route with a left-congruence companion (bullet order = the
   `if b` arm mapping); next increment's decision point.
 
+Increment 11 (2026-12-20, probe docs/probes/p544/, PLAN decision 34) - T8
+step 6, the 33(d) wall falls; measured facts:
+
+- The general binary adequacy lands at the STRONG level: over ALL of `frag`
+  (arbitrary binary Choice trees - `FragChoice` arms unrestricted) the
+  theorem `denE nil e F ~ cand_tree (eval_run k e) G` holds for every k,
+  F >= `den_fuel e` (tree depth, max over both arms), G >= 1
+  (`frag_adequacy_S`); the `≈` statement `frag_adequacy` is its corollary
+  via `sbisim_wbisim_subrelation`.  `cspine` (decision 33) is the
+  right-nested-atom subcase.
+- The congruence the wall needed already existed in ctrees, at `~`:
+  `sbisim_br_id` (SBisim.v:972) is a native branch congruence - applied
+  pointwise over the `branch2` arms it IS `br2_congr2_S`, one `apply`, no
+  coinduction.  Rebracketing (left-nested candidate pair -> right-nested
+  `cand_tree` of the concatenated list) is ctrees' `br2_assoc` used at `~`
+  directly + `transitivity`; the `≈` transport `Br2_Assoc_W` was not even
+  needed.  No wbisim-level br2 congruence was constructed or required.
+- Structural typeclasses at `~` just work: `reflexivity`/`transitivity`/
+  `symmetry` on `~` goals resolve through Coinduction.tower's `chain_gfp`
+  canonical structure (its `elem` is literally the gfp) against SBisim's
+  `refl_sb`/`sym_sb`/`square_sb` chain instances (p544k, first try).  The
+  SBisimAlt instances target `sbisim'` (the alternate formulation) and are
+  NOT what plain `~` resolves against (p544e/p544f record).
+- Two idioms measured dead for THIS goal: the landed final-chain
+  coinduction pattern (`coinduction S CIH`) does not transfer to `~` -
+  the sb chain is two-sided (`constructor` yields a `[≲]` forward AND an
+  `ss` reverse obligation, p544g goal archaeology); and ctrees' own
+  `play; inv_trans; eauto 7 with trans` leaves goals with a hypothesis
+  present, because eauto cannot bridge the goal's `gfp (sb eq)` form with
+  the hypothesis's `sbisim`-form (p544i, 2.32 s).
+- The equ route is genuinely insufficient for binary trees: the join needs
+  the rebracketing, `br2_assoc` exists at `~`/`≈` but NOT at `≅` (p544b
+  measured failure at the cons case; the equ mirror congruence
+  `br2_congr_l_E` compiles in ~1 ms, p544a, but has nothing to compose
+  with at that level).
+- `lia` closes the arm-fuel goals from the `max`-shaped denote-fuel bound
+  (`n >= den_fuel l` from `S n >= S (max ...)`); witness fuel pins need the
+  definition names in the cbn delta list (`cbn [den_fuel max gen4]`).
+- Costs: every new command <= 1 ms (`-time` transcript in p544l output
+  files... recorded in the probe README), `Denotation.v` 16.0 s -> 17.2 s
+  file total; audits print `eq_rect_eq` alone.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper

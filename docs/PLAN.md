@@ -1966,6 +1966,58 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
          FRAGMENTS above; the unrestricted candidate-set equality (any
          expression, composite candidates) remains the open T8 goal.
 
+ 34. (2026-12-20) **T8 step 6 - the wall named in 33(d) falls: the GENERAL
+     binary-Choice adequacy lands over all of `frag`, and it lands at the
+     STRONG (`~`) level.**
+     (a) Theorems (`coq/Denotation.v`): `frag_adequacy : frag e ->
+         F >= den_fuel e -> G >= 1 -> denE nil e F ≈ cand_tree (eval_run
+         k e) G` for EVERY queue fuel k (`den_fuel` = tree depth, max over
+         both arms; the queue side is the landed `eval_run_frag`, so k
+         needs no hypothesis - witness `frag_adequacy_gen5` runs at k = 0),
+         under `frag_adequacy_S`, which proves the same statement at
+         `~` (sbisim - strictly stronger than the `≈` target, reached by
+         `sbisim_wbisim_subrelation`).  Decision 33's `cspine` adequacy is
+         the right-nested-atom subcase (`cspine_frag`, landed, feeds it).
+     (b) How 33(d)'s wall fell (measured, probe docs/probes/p544/): the
+         arm move is ctrees' NATIVE branch congruence `sbisim_br_id`
+         (SBisim.v:972) applied pointwise over the two `branch2` arms
+         (`br2_congr2_S`) - no new coinduction lands; the rebracketing of
+         the left-nested candidate pair into the right-nested `cand_tree`
+         of the joined candidate list is ctrees' own `br2_assoc` AT `~`
+         composed by `transitivity` (`cand_tree_join_S`: induction on the
+         candidate tail with the head generalized, definitional peels
+         through the landed `cand_tree_cons_eq`).  Structural reasoning at
+         `~` (reflexivity/transitivity/symmetry) resolves out of the box:
+         Coinduction.tower's `chain_gfp` canonical structure (elem := gfp)
+         matches SBisim's `refl_sb`/`square_sb` chain instances (measured
+         first try, p544k).  `cand_tree`'s nil branch (`sret SFail`) never
+         fires: a frag's candidate list is nonempty (`flatten_frag_cons`).
+     (c) Measured dead ends (what 33(d) actually costs): the landed
+         final-chain coinduction pattern does NOT transfer to `~` goals -
+         the sb chain is two-sided (`[≲]` forward + `ss` reverse
+         obligations, p544d/p544g archaeology); ctrees' own assoc idiom
+         `play; inv_trans; eauto 7 with trans` cannot bridge the goal's
+         `gfp (sb eq)` form with an `sbisim`-form hypothesis (p544i,
+         2.32 s, goals left); the equ-level route from 33(b) is genuinely
+         INSUFFICIENT for binary trees - the join's cons case needs the
+         rebracketing, and rebracketing is `br2_assoc`, which lives at
+         `~`/`≈`, not at `≅` (p544b measured failure); the equ mirror
+         congruence `br2_congr_l_E` does compile (p544a, ~1 ms) but has
+         no equ-level assoc to compose with.  No wbisim-level br2
+         congruence was needed and none was invented.
+     (d) Costs (`-time` against the landing-13 kernel): every new command
+         <= 1 ms; `Denotation.v` 16.0 s -> 17.2 s file total; audits print
+         `eq_rect_eq` alone.  All inside 30(d).  Witnesses: `gen4`
+         (balanced 4-leaf tree, 3/5/1) and `gen5` (left-deep 4-leaf tree,
+         queue fuel 0).
+     (e) Still open: composite App/Seq candidates inside Choice arms (the
+         frag fragment contains no App/Seq nodes; their queue behaviour
+         still rides the RewSound chain at prim budgets - 33(d)'s last
+         sentence stands); the p534 iter-CONTEXT walls; the fuel-6
+         divergence pin (29(d)); Q-001/Q-002 owed to the Verse team.  The
+         unrestricted candidate-set equality (any expression) remains the
+         open T8 goal.
+
 ## 9. Known reference anchors
 
 - Verse papers: simon.peytonjones.org/oplss-26/ ; OPLSS authoritative lecture PDFs at

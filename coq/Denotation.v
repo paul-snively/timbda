@@ -1406,6 +1406,147 @@ Proof.
   apply Br2_Assoc_W.
 Qed.
 
+(* ---------- T8 step 6: the GENERAL binary-Choice adequacy over all of frag
+   (increment 11, 2026-12-20, probe docs/probes/p544/, PLAN decision 34) ----------
+   decision 33(d)'s named wall - moving BOTH br2 arms by an IH for binary
+   Choice trees - falls at the STRONG level, and the landed theorems here
+   are strictly stronger than the ≈ they imply: over EVERY frag tree (any
+   binary Choice nesting of Ret/Glob/Fail atoms, frag arms unrestricted -
+   cspine is the right-nested atom subcase via cspine_frag), with denote
+   fuel F >= den_fuel e (tree depth, max over both arms) and leaf fuel
+   G >= 1, for EVERY queue fuel k (no hypothesis - the Eval.v frag side
+   already computes eval_run k e = flatten e at k = 0 included):
+
+     denE nil e F  ~  cand_tree (eval_run k e) G,  then  ≈ by subrelation.
+
+   Composition (all measured, probe p544): the arm move is ctrees' native
+   branch congruence sbisim_br_id applied pointwise (SBisim.v:972) - no
+   new coinduction; the single rebracketing of left-nested candidate arms
+   into the right-nested cand_tree is ctrees' own br2_assoc AT ~ (its
+   transport Br2_Assoc_W is not even needed here); structural reasoning at
+   ~ (reflexivity/transitivity/symmetry tactics) resolves through
+   Coinduction.tower's chain_gfp canonical structure (elem := gfp) against
+   SBisim's refl_sb / square_sb chain instances - measured, first try.
+   Measured dead ends (p544d/p544i): the final-chain coinduction pattern
+   does NOT transfer to ~ goals (the sb chain is two-sided: [≲] forward +
+   ss reverse obligations, and the reflexivity bullet has no relation to
+   rewrite); `play; inv_trans; eauto 7 with trans` (ctrees' own assoc
+   idiom) cannot bridge the goal's gfp (sb eq) form with an sbisim-form
+   hypothesis; and the equ-level route genuinely fails at the join - the
+   rebracketing is br2_assoc, which lives at ~/≈, not at ≅ (measured:
+   p544b's equ join cannot close the cons case; the equ mirror congruence
+   br2_congr_l_E does compile - p544a - but has no assoc to compose with).
+   cand_tree's nil branch (sret SFail) is unreachable over frag: both arm
+   flats are nonempty (flatten_frag_cons), so no unit/units lemma enters.
+   Landing cost: every new command <= 1 ms (probe -time transcript). *)
+
+Lemma br2_congr2_S : forall (t u t' u' : ctree void1 B2 SResult),
+  t ~ t' -> u ~ u' -> br2 t u ~ br2 t' u'.
+Proof.
+  intros t u t' u' H1 H2. unfold br2.
+  apply sbisim_br_id. intros b; destruct b; assumption.
+Qed.
+
+Lemma flatten_frag_cons : forall e, frag e -> exists a rest, flatten e = a :: rest.
+Proof.
+  induction 1 as [v | g | | e1 e2 H1 IH1 H2 IH2].
+  - exists (Ret v), (@nil Expr). reflexivity.
+  - exists (Glob g), (@nil Expr). reflexivity.
+  - exists Fail, (@nil Expr). reflexivity.
+  - cbn [flatten]. destruct IH1 as [a [rest H1']].
+    exists a, (rest ++ flatten e2). rewrite H1'. cbn [app]. reflexivity.
+Qed.
+
+(* the join: left-nested br2 of two candidate trees rebrackets (once per
+   cons, always at the TOP position - no deep congruence needed) into the
+   right-nested cand_tree of the concatenated candidate list.  a is
+   generalized before the induction so the IH applies at the SECOND head. *)
+Lemma cand_tree_join_S : forall (a : Expr) (rest l2 : list Expr) (G : nat),
+  l2 <> @nil Expr ->
+  br2 (cand_tree (a :: rest) G) (cand_tree l2 G)
+    ~ cand_tree (a :: (rest ++ l2)) G.
+Proof.
+  intros a rest l2 G H2. revert a.
+  induction rest as [ | c rest' IHrest ].
+  - intros a. destruct l2 as [ | c2 l2'].
+    + exfalso. apply H2. reflexivity.
+    + cbn [app cand_tree]. reflexivity.
+  - intros a. rewrite (cand_tree_cons_eq a c rest' G).
+    cbn [app]. rewrite (cand_tree_cons_eq a c (rest' ++ l2) G).
+    transitivity (br2 (denE nil a G)
+                     (br2 (cand_tree (c :: rest') G) (cand_tree l2 G))).
+    + apply br2_assoc.
+    + apply br2_congr2_S; [ reflexivity | apply (IHrest c) ].
+Qed.
+
+Fixpoint den_fuel (e : Expr) : nat :=
+  match e with
+  | Choice l r => S (max (den_fuel l) (den_fuel r))
+  | _ => 1
+  end.
+
+Lemma frag_adequacy_S : forall (e : Expr), frag e ->
+  forall (F G : nat), F >= den_fuel e -> G >= 1 ->
+  denE nil e F ~ cand_tree (flatten e) G.
+Proof.
+  intros e He. induction He as [v | g | | l r Hl IHl Hr IHr]; intros F G HF HG.
+  - cbn [den_fuel flatten cand_tree].
+    rewrite (frag_atom_collapse (Ret v) F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [den_fuel flatten cand_tree].
+    rewrite (frag_atom_collapse (Glob g) F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [den_fuel flatten cand_tree].
+    rewrite (frag_atom_collapse Fail F G ltac:(reflexivity) HF HG). reflexivity.
+  - cbn [den_fuel] in HF. destruct F as [| n]; [lia | ].
+    rewrite (denE_choice_E nil l r n). cbn [flatten].
+    transitivity (br2 (cand_tree (flatten l) G) (cand_tree (flatten r) G)).
+    + apply br2_congr2_S.
+      * apply IHl; [lia | exact HG].
+      * apply IHr; [lia | exact HG].
+    + destruct (flatten_frag_cons l Hl) as [a [rest Hfl]].
+      destruct (flatten_frag_cons r Hr) as [b [rest2 Hfr]].
+      rewrite Hfl, Hfr. cbn [app].
+      apply (cand_tree_join_S a rest (b :: rest2) G); discriminate.
+Qed.
+
+Theorem frag_adequacy : forall (e : Expr), frag e ->
+  forall (k F G : nat), F >= den_fuel e -> G >= 1 ->
+  denE nil e F ≈ cand_tree (eval_run k e) G.
+Proof.
+  intros e He k F G HF HG.
+  rewrite (eval_run_frag k e He).
+  apply sbisim_wbisim_subrelation.
+  apply (frag_adequacy_S e He F G HF HG).
+Qed.
+
+(* witnesses: a balanced 4-leaf Choice tree, and a left-deep 4-leaf tree
+   at queue fuel 0 (the k-free queue side doing its job) *)
+Definition gen4 : Expr :=
+  Choice (Choice (Ret (VInt 1)) Fail) (Choice (Ret (VInt 2)) (Glob xH)).
+
+Definition gen5 : Expr :=
+  Choice (Choice (Glob xH) (Choice (Ret (VInt 1)) Fail)) (Ret (VInt 2)).
+
+Example frag_adequacy_gen4 :
+  denE nil gen4 3 ≈ cand_tree (eval_run 5 gen4) 1.
+Proof.
+  apply frag_adequacy.
+  - apply FragChoice; [ apply FragChoice; [apply FragRet | apply FragFail]
+                      | apply FragChoice; [apply FragRet | apply FragGlob] ].
+  - cbn [den_fuel max gen4]; lia.
+  - lia.
+Qed.
+
+Example frag_adequacy_gen5 :
+  denE nil gen5 4 ≈ cand_tree (eval_run 0 gen5) 1.
+Proof.
+  apply frag_adequacy.
+  - apply FragChoice; [ apply FragChoice; [ apply FragGlob
+                                          | apply FragChoice; [apply FragRet | apply FragFail] ]
+                      | apply FragRet ].
+  - cbn [den_fuel max gen5]; lia.
+  - lia.
+Qed.
+
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -1430,6 +1571,8 @@ Print Assumptions Bridge_IterLoop.
 Print Assumptions cspine_adequacy_E.
 Print Assumptions CSP_Adequacy.
 Print Assumptions Bridge_LeftNest2.
+Print Assumptions frag_adequacy_S.
+Print Assumptions frag_adequacy.
 Print Assumptions RewSound_IterIf.
 Print Assumptions RewSound_DotDot.
 Print Assumptions RewSound_Cons.
