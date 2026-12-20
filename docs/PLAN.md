@@ -1751,6 +1751,8 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         `[Ret (VInt 8)]` where the uniform-fuel denotation answers `sret
         SStuck` - pinned in the probe).  Mid-loop iter candidates stay the
         named wall: no fuel alignment found (carried from p537).
+        (2026-12-19 dated amendment, decision 32: narrowed - the alignment
+        exists on the pinned shapes; `Bridge_IterHC/HC6/IterLoop` land.)
     (e) Reading update for the open adequacy claim: `candidate_set (sem e)` on
         the ctrees side must mean the OBSERVATION candidates - the values a
         `Seq` discards are not queue candidates (the fuel-6 spine divergence
@@ -1873,6 +1875,47 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
     (e) Unchanged: decisions 28-30's open items (general adequacy, mid-loop
         iter wall, fuel-6 divergence pin, Q-001/Q-002 owed to the Verse
         team).
+
+32. (2026-12-19) **T8 step 4 - the mid-loop iter wall narrows: the fuel
+    alignment exists on the named shapes, and the first iter bridges land
+    (`Bridge_IterHC`, `Bridge_IterHC6`, `Bridge_IterLoop`) - quantified over
+    fuel, not pinned at one.**
+    (a) The wall sentence (29(d): "no fuel alignment found, deeper fuels
+        non-terminating") was measured under the normalization budget the
+        chain architecture removed.  Re-measured (probe docs/probes/p542/):
+        the QUEUE side is terminating and time-invariant at the pinned
+        IterChoice wall shape - `eval_run k e_it` is the two juxtaposed
+        candidate iters at k = 0,1,2,3,6,12,24 (vm_compute, every pin 0.0 s),
+        and the lone candidate-iter lane is inert at k = 6.  The non-
+        termination had been the denotation-side normalization.
+    (b) The alignment IS the landed row's fuel transfer: `RewSound_IterChoice`
+        reads S^3 f on the left, S^4 f on the right (the juxtaposition re-arms
+        each candidate iter - applying the row at equal fuels fails
+        unification, measured); read as queue-vs-leaf, denote fuel S^3 f
+        meets leaf fuel S^3 f.  `Bridge_IterHC` (queue 1) and `Bridge_IterHC6`
+        (queue 6, same candidate list: time-invariance) hold for EVERY f.
+    (c) The looping value candidate: `iter(all){block{1}}{ret tup[2]}` fires
+        the direct IterAll row to the cons candidate, which the queue keeps
+        at every fuel measured (1, 2, 6 - the 2-ary prim's guard refuses the
+        `block{...}` leg: the cons candidate is the lowering shape).  The
+        denotation side closes by chains - `iter_loop_denote` (fuel 3) and
+        `iter_loop_cons_leaf` at the exact S^5 0 budget (29(e)'s
+        per-instance budgets) - and `Bridge_IterLoop` spans denote 3 / leaf 5.
+    (d) Machinery facts: `cbn [d]` does not unfold a Definition-headed
+        occurrence inside an equ-level goal (`Found no subterm`); `unfold`
+        does; statements written with concrete syntax need neither.  A cons
+        candidate with a `Block nil (Ret v)` leg needs the full leg-peel
+        chain (the `Denote_Prim2_E` instance pattern is Ret-legs-only).  The
+        final App-e2 bind peel after `cbn [apply_c]` (third independent
+        finding).  Landed costs (`-time`, file 14.9 s total): two Qed
+        re-checks 2.37 s (vm_compute equality) and 2.34 s (wbisim
+        coinduction term); prints ~0.35 s; all new lemmas in the 30(d)
+        budget; audits print the baseline axiom alone.
+    (e) Still open: the general adequacy statement (28(e)/29(e) unchanged);
+        the p534 iter-CONTEXT walls (setoid re-bracketing under `branch2`
+        binders, value-prefix left contexts, the non-value-prefix
+        `bind_chain_gen` candidate repair, general `slots`); the fuel-6
+        divergence pin (29(d)); Q-001/Q-002 owed to the Verse team.
 
 ## 9. Known reference anchors
 

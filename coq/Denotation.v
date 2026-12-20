@@ -1134,6 +1134,112 @@ Proof.
   - symmetry. apply ret8_closeE7.
 Qed.
 
+(* ---------- T8 step 4: the first iter bridges (2026-12-19, probe
+   docs/probes/p542/, PLAN decision 32) ----------
+   Decision 29(d)'s mid-loop iter wall read "no fuel alignment found, deeper
+   fuels non-terminating" - measured under the normalization budget that the
+   chain architecture (decision 31) removed.  Re-measured with chains: the
+   queue side is terminating and TIME-INVARIANT at the pinned wall shape (the
+   IterChoice juxtaposition at HC_Hole; queue pins below at k = 1, 6, 24,
+   vm_compute ms-class), and the landed row's fuel transfer (LHS S^3 f, RHS
+   S^4 f, RewSound_IterChoice) IS the alignment: denote fuel S^3 f meets
+   leaf fuel S^3 f, so the bridges hold for every f, not one measured fuel.
+   The second shape is the looping value candidate: iter-all over a valued
+   block with a tuple continuation answers cons; the queue keeps the cons
+   candidate at every fuel measured (1, 2, 6), and the bridge sits at the
+   exact 2-ary prim budget on the leaf side (decision 29(e)'s per-instance
+   budgets).  The general adequacy statement stays open. *)
+
+Definition iter_hc_expr : Expr :=
+  Iter IAll (Block nil (Choice (Ret (VInt 3)) (Ret (VInt 1)))) (Ret (VInt 7)).
+Definition iter_hc_lane1 : Expr :=
+  Iter IAll (Block nil (Block nil (Ret (VInt 3)))) (Ret (VInt 7)).
+Definition iter_hc_lane2 : Expr :=
+  Iter IAll (Block nil (Block nil (Ret (VInt 1)))) (Ret (VInt 7)).
+
+Example iter_hc_queue1 : eval_run 1 iter_hc_expr
+  = iter_hc_lane1 :: iter_hc_lane2 :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Example iter_hc_queue6 : eval_run 6 iter_hc_expr
+  = iter_hc_lane1 :: iter_hc_lane2 :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Example iter_hc_queue24 : eval_run 24 iter_hc_expr
+  = iter_hc_lane1 :: iter_hc_lane2 :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Bridge_IterHC : forall (f : nat),
+  denE nil iter_hc_expr (S (S (S f)))
+    ≈ cand_tree (eval_run 1 iter_hc_expr) (S (S (S f))).
+Proof.
+  intros f. rewrite iter_hc_queue1. cbn [cand_tree].
+  transitivity (denE nil (Choice iter_hc_lane1 iter_hc_lane2) (S (S (S (S f))))).
+  - apply (RewSound_IterChoice IAll nil (Ret (VInt 3)) (Ret (VInt 1))
+             (Ret (VInt 7)) f).
+  - apply equ_wbisim_subrelation. cbn [denE]. reflexivity.
+Qed.
+
+Lemma Bridge_IterHC6 : forall (f : nat),
+  denE nil iter_hc_expr (S (S (S f)))
+    ≈ cand_tree (eval_run 6 iter_hc_expr) (S (S (S f))).
+Proof.
+  intros f. rewrite iter_hc_queue6. cbn [cand_tree].
+  transitivity (denE nil (Choice iter_hc_lane1 iter_hc_lane2) (S (S (S (S f))))).
+  - apply (RewSound_IterChoice IAll nil (Ret (VInt 3)) (Ret (VInt 1))
+             (Ret (VInt 7)) f).
+  - apply equ_wbisim_subrelation. cbn [denE]. reflexivity.
+Qed.
+
+Definition iter_loop_expr : Expr :=
+  Iter IAll (Block nil (Ret (VInt 1))) (Ret (VTup [VInt 2])).
+
+Example iter_loop_queue1 : eval_run 1 iter_loop_expr
+  = prim_app PCons [Block nil (Ret (VInt 1)); Ret (VTup [VInt 2])] :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+Example iter_loop_queue6 : eval_run 6 iter_loop_expr
+  = prim_app PCons [Block nil (Ret (VInt 1)); Ret (VTup [VInt 2])] :: @nil Expr.
+Proof. vm_compute. reflexivity. Qed.
+
+(* denote sides, chain-read at symbolic and exact fuels *)
+Lemma iter_loop_denote :
+  denE nil iter_loop_expr (S (S (S 0))) ≅ sret (SOk (VTup [VInt 1; VInt 2])).
+Proof.
+  unfold iter_loop_expr.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_IterStep_IAll_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret closeV map prim_total prim_sres].
+  reflexivity.
+Qed.
+
+Lemma iter_loop_cons_leaf :
+  denE nil (prim_app PCons [Block nil (Ret (VInt 1)); Ret (VTup [VInt 2])])
+       (S (S (S (S (S 0)))))
+  ≅ sret (SOk (VTup [VInt 1; VInt 2])).
+Proof.
+  change (prim_app PCons [Block nil (Ret (VInt 1)); Ret (VTup [VInt 2])])
+    with (App (Ret (VPrim PCons)) (TupE [Block nil (Ret (VInt 1)); Ret (VTup [VInt 2])])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite Denote_Block_nil_E.
+  rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_cons_S. rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret closeV map prim_total prim_sres].
+  reflexivity.
+Qed.
+
+Lemma Bridge_IterLoop :
+  denE nil iter_loop_expr (S (S (S 0)))
+    ≈ cand_tree (eval_run 1 iter_loop_expr) (S (S (S (S (S 0))))).
+Proof.
+  rewrite iter_loop_queue1. cbn [cand_tree].
+  apply equ_wbisim_subrelation.
+  rewrite iter_loop_cons_leaf.
+  apply iter_loop_denote.
+Qed.
+
 (* ---------- axiom audit ---------- *)
 
 Print Assumptions RewSound_Seq.
@@ -1152,6 +1258,9 @@ Print Assumptions Denote_Prim2_E.
 Print Assumptions Denote_Seq_E.
 Print Assumptions Bridge_Spine7.
 Print Assumptions RewSound_IterAll_Glob.
+Print Assumptions Bridge_IterHC.
+Print Assumptions Bridge_IterHC6.
+Print Assumptions Bridge_IterLoop.
 Print Assumptions RewSound_IterIf.
 Print Assumptions RewSound_DotDot.
 Print Assumptions RewSound_Cons.

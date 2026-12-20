@@ -953,3 +953,5 @@ Print Assumptions RewSound_IterIf.
 Print Assumptions RewSound_DotDot.
 Print Assumptions RewSound_Cons.
 Print Assumptions Denote_Prim1_E.
+Print Assumptions Bridge_IterHC.
+Print Assumptions Bridge_IterLoop.

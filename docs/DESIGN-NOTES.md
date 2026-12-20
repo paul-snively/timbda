@@ -1232,6 +1232,32 @@ stack rides the same chain architecture; measured facts:
   (iter/DotDot rows stick on stuck-lane lanes) - per-row chains, not a
   blanket tactic (decision 31(d)).
 
+Increment 9 (2026-12-19, probe docs/probes/p542/, PLAN decision 32) - T8
+step 4, the first iter bridges; measured facts:
+
+- The mid-loop iter wall was a budget artifact on the denotation side.  The
+  queue side of the pinned IterChoice shape is terminating AND time-invariant
+  (`eval_run k` = the two juxtaposed candidate iters at k = 0..24, every pin
+  vm_compute 0.0 s; the candidate-iter lanes are inert - the head table
+  cannot enter `block{...}` bodies, so the queue keeps the loop candidates
+  unchanged every tick).
+- Fuel alignment = the row's transfer.  `RewSound_IterChoice` reads S^3 f /
+  S^4 f (equal-fuel instantiation fails unification - measured); under it,
+  denote fuel S^3 f equals leaf fuel S^3 f, so `Bridge_IterHC` (queue 1) and
+  `Bridge_IterHC6` (queue 6) hold for every fuel f - the kernel's first
+  queue-vs-denotation bridges quantified over f.
+- Looping value candidate: `iter(all){block{1}}{ret tup[2]}` - the cons
+  candidate is retained by the queue at every fuel (the prim guard refuses
+  the `block{...}` leg - the candidate IS the lowering shape); the
+  denotation answers `sret (SOk (VTup [1; 2]))` at fuel 3, its cons candidate
+  closes at the exact S^5 budget, and `Bridge_IterLoop` spans 3/5.
+- New wall-free plumbing notes: `cbn [d]` won't unfold a Definition-headed
+  occurrence inside an equ-level goal (`unfold` does; concrete-syntax
+  statements don't care); cons candidates with `Block` legs need the full
+  leg-peel chain, not the `Denote_Prim2_E` Ret-leg instance; the final
+  App-e2 `bind_sret_l` peel recurs.  Cost shape of bridges: the wbisim/vm
+  `Qed.` re-checks (~2.4 s) dominate, the tactics are ms.
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper
