@@ -945,3 +945,11 @@ Print Assumptions Bridge_Seq6.
 Print Assumptions Denote_Prim2_E.
 Print Assumptions Denote_Seq_E.
 Print Assumptions Bridge_Spine7.
+
+(* Increment 8 (2026-12-19, probe docs/probes/p541/, PLAN decision 31): rows
+   re-proved as chains print the same single axiom. *)
+Print Assumptions RewSound_IterAll_Glob.
+Print Assumptions RewSound_IterIf.
+Print Assumptions RewSound_DotDot.
+Print Assumptions RewSound_Cons.
+Print Assumptions Denote_Prim1_E.

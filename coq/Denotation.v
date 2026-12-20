@@ -183,6 +183,208 @@ Qed.
 Lemma denE_ret_S (rho : env) (v : Val) (f : nat) :
   denE rho (Ret v) (S f) = sret (SOk (closeV 0 rho v)).
 Proof. reflexivity. Qed.
+(* ---------- chain machinery for the Fig. 10-12 rows (2026-12-19, probe
+   docs/probes/p541/, PLAN decision 31) ----------
+   Decision 30's architecture applied to the row stack: each slow row is
+   re-proved as a rewrite chain over these symbolic-fuel step lemmas and pins
+   (peel-before-rewrite), no row normalizing a concrete-fuel net.  Measured
+   before/after per row in the amendment comments (2026-12-19 `-time` run).
+   *)
+
+Lemma Denote_App_E : forall (e1 e2 : Expr) (rho : env) (f : nat),
+  denE rho (App e1 e2) (S f)
+  ≅ denE rho e1 f >>= fun r1 =>
+      match r1 with
+      | SOk v1 =>
+          match v1 with
+          | VTup nil => sret SFail
+          | _ =>
+              denE rho e2 f >>= fun r2 =>
+              match r2 with
+              | SOk v2 => apply_c rho f v1 v2
+              | SFail => sret SFail
+              | SStuck => sret SStuck
+              end
+          end
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_TupE_E : forall (es : list Expr) (rho : env) (f : nat),
+  denE rho (TupE es) (S f) ≅ denE_tup rho es nil f.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_Tup_nil_S : forall (acc : list Val) (rho : env) (f : nat),
+  denE_tup rho nil acc (S f) = sret (SOk (VTup (rev acc))).
+Proof. reflexivity. Qed.
+
+Lemma Denote_Tup_cons_S : forall (e : Expr) (rest : list Expr) (acc : list Val) (rho : env) (f : nat),
+  denE_tup rho (e :: rest) acc (S f)
+  = denE rho e f >>= fun r =>
+      match r with
+      | SOk v => denE_tup rho rest (v :: acc) f
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. reflexivity. Qed.
+
+Lemma Denote_Iter_E : forall (ic : IterComb) (b r : Expr) (rho : env) (f : nat),
+  denE rho (Iter ic b r) (S f)
+  ≅ denE rho b f >>= fun rb =>
+      match rb with
+      | SOk v => iter_step rho f ic v r
+      | SFail => denE rho r f
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_IterStep_IAll_E : forall (v : Val) (r : Expr) (rho : env) (f : nat),
+  iter_step rho (S f) IAll v r
+  ≅ denE rho r f >>= fun rr =>
+      match rr with
+      | SOk rv => sret (prim_sres (prim_total PCons [v; rv]))
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_IterStep_IIf_E : forall (v : Val) (r : Expr) (rho : env) (f : nat),
+  iter_step rho (S f) IIf v r
+  ≅ match v with VDelay e1 => denE rho e1 f | _ => sret SStuck end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_Block_nil_E : forall (e : Expr) (rho : env) (f : nat),
+  denE rho (Block nil e) (S f) ≅ denE rho e f.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_Glob_E : forall (g : ident) (rho : env) (f : nat),
+  denE rho (Glob g) f ≅ sret SStuck.
+Proof. intros. destruct f; cbn; reflexivity. Qed.
+
+Lemma Denote_Fail_E : forall (rho : env) (f : nat),
+  denE rho Fail (S f) ≅ sret SFail.
+Proof. intros. cbn. reflexivity. Qed.
+
+Lemma Denote_Unify_E : forall (e1 e2 : Expr) (rho : env) (f : nat),
+  denE rho (Unify e1 e2) (S f)
+  ≅ denE rho e1 f >>= fun r1 =>
+      match r1 with
+      | SOk v1 =>
+          denE rho e2 f >>= fun r2 =>
+          match r2 with
+          | SOk v2 => sret (unify_top v1 v2 f)
+          | SFail => sret SFail
+          | SStuck => sret SStuck
+          end
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_Seq_E : forall (e1 e2 : Expr) (rho : env) (f : nat),
+  denE rho (Seq e1 e2) (S f)
+  ≅ denE rho e1 f >>= fun r1 =>
+      match r1 with
+      | SOk _ => denE rho e2 f
+      | SFail => sret SFail
+      | SStuck => sret SStuck
+      end.
+Proof. intros. kernel_cbn. reflexivity. Qed.
+
+Lemma Denote_Prim1_E : forall (p : Prim) (v0 v : Val) (rho : env) (f : nat),
+  prim_total p [closeV 0 rho v0] = PRes (closeV 0 rho v) ->
+  denE rho (prim_app p [Ret v0]) (S (S (S (S f))))
+  ≅ denE rho (Ret v) (S (S (S (S f)))).
+Proof.
+  intros p v0 v rho f Hprim.
+  change (prim_app p [Ret v0]) with (App (Ret (VPrim p)) (TupE [Ret v0])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Hprim. cbn [prim_sres]. rewrite denE_ret_S.
+  reflexivity.
+Qed.
+
+Lemma Denote_Prim2_Fail_E : forall (p : Prim) (v1 v2 : Val) (rho : env) (f : nat),
+  prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PFail ->
+  denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
+  ≅ denE rho Fail (S (S (S (S (S f))))).
+Proof.
+  intros p v1 v2 rho f Hprim.
+  change (prim_app p [Ret v1; Ret v2]) with (App (Ret (VPrim p)) (TupE [Ret v1; Ret v2])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Hprim. cbn [prim_sres denE].
+  reflexivity.
+Qed.
+
+(* amended proof 2026-12-19 (decision 31; statement unchanged): the foldprim
+   peel cost 16.8 s in-file; now the canonical 2-leg chain, ms-class. *)
+Lemma Denote_Prim2_E : forall (p : Prim) (v1 v2 v : Val) (rho : env) (f : nat),
+  prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PRes (closeV 0 rho v) ->
+  denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
+    ≅ denE rho (Ret v) (S (S (S (S (S f))))).
+Proof.
+  intros p v1 v2 v rho f Hprim.
+  change (prim_app p [Ret v1; Ret v2]) with (App (Ret (VPrim p)) (TupE [Ret v1; Ret v2])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Hprim. cbn [prim_sres]. rewrite denE_ret_S.
+  reflexivity.
+Qed.
+
+Lemma Denote_Prim1_Fail_E : forall (p : Prim) (v0 : Val) (rho : env) (f : nat),
+  prim_total p [closeV 0 rho v0] = PFail ->
+  denE rho (prim_app p [Ret v0]) (S (S (S (S f))))
+  ≅ denE rho Fail (S (S (S (S f)))).
+Proof.
+  intros p v0 rho f Hprim.
+  change (prim_app p [Ret v0]) with (App (Ret (VPrim p)) (TupE [Ret v0])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret]. rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Hprim. cbn [prim_sres denE].
+  reflexivity.
+Qed.
+
+Lemma prim_total_PAdd_sym : forall (a b : Z) (rho : env),
+  prim_total PAdd [closeV 0 rho (VInt a); closeV 0 rho (VInt b)] = PRes (closeV 0 rho (VInt (a + b))).
+Proof. intros. cbn [prim_total closeV]. reflexivity. Qed.
+
+Lemma prim_total_PGt_true_sym : forall (a b : Z) (rho : env),
+  Z.ltb b a = true ->
+  prim_total PGt [closeV 0 rho (VInt a); closeV 0 rho (VInt b)] = PRes (closeV 0 rho (VInt a)).
+Proof. intros a b rho H. cbn [prim_total closeV]. rewrite H. cbn. reflexivity. Qed.
+
+Lemma prim_total_PGt_false_sym : forall (a b : Z) (rho : env),
+  Z.ltb b a = false ->
+  prim_total PGt [closeV 0 rho (VInt a); closeV 0 rho (VInt b)] = PFail.
+Proof. intros a b rho H. cbn [prim_total closeV]. rewrite H. cbn. reflexivity. Qed.
+
+Lemma prim_total_PIsInt_sym : forall (a : Z) (rho : env),
+  prim_total PIsInt [closeV 0 rho (VInt a)] = PRes (closeV 0 rho (VInt a)).
+Proof. intros. cbn [prim_total closeV]. reflexivity. Qed.
+
+Lemma prim_total_PDotDot_sym : forall (a b : Z) (rho : env),
+  prim_total PDotDot [closeV 0 rho (VInt a); closeV 0 rho (VInt b)]
+    = PRes (closeV 0 rho (VTup (map VInt (seq_z a b)))).
+Proof. intros. cbn [prim_total closeV]. rewrite closeV_map_VInt. reflexivity. Qed.
+Lemma prim_total_PCons_sym : forall (v0 : Val) (vs : list Val) (rho : env),
+  prim_total PCons [closeV 0 rho v0; closeV 0 rho (VTup vs)]
+    = PRes (closeV 0 rho (VTup (v0 :: vs))).
+Proof. intros. cbn [prim_total closeV]. reflexivity. Qed.
+
+
+
 
 (* ---------- Fig. 9 : unification rows ---------- *)
 
@@ -248,93 +450,142 @@ Qed.
 
 (* ---------- Fig. 10 : primitive-operation rows ---------- *)
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (17.0 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_Add : forall (a b : Z) (rho : env) (f : nat),
   denE rho (prim_app PAdd [Ret (VInt a); Ret (VInt b)]) (S (S (S (S (S f)))))
     ≈ denE rho (Ret (VInt (a + b))) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_E PAdd (VInt a) (VInt b) (VInt (a + b)) rho f (prim_total_PAdd_sym a b rho)).
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (24.2 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_Gt1 : forall (a b : Z) (rho : env) (f : nat),
   Z.ltb b a = true ->
   denE rho (prim_app PGt [Ret (VInt a); Ret (VInt b)]) (S (S (S (S (S f)))))
     ≈ denE rho (Ret (VInt a)) (S (S (S (S (S f))))).
 Proof.
-  intros a b rho f H. t1_fold.
-  rewrite (prim_total_PGt_true a b H). kernel_cbn. reflexivity.
+  intros a b rho f H. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_E PGt (VInt a) (VInt b) (VInt a) rho f (prim_total_PGt_true_sym a b rho H)).
+  reflexivity.
 Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (24.2 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_Gt2 : forall (a b : Z) (rho : env) (f : nat),
   Z.ltb b a = false ->
   denE rho (prim_app PGt [Ret (VInt a); Ret (VInt b)]) (S (S (S (S (S f)))))
     ≈ denE rho Fail (S (S (S (S (S f))))).
 Proof.
-  intros a b rho f H. t1_fold.
-  rewrite (prim_total_PGt_false a b H). kernel_cbn. reflexivity. Qed.
+  intros a b rho f H. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_Fail_E PGt (VInt a) (VInt b) rho f (prim_total_PGt_false_sym a b rho H)).
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (8.8 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IsInt1 : forall (a : Z) (rho : env) (f : nat),
   denE rho (prim_app PIsInt [Ret (VInt a)]) (S (S (S (S f))))
     ≈ denE rho (Ret (VInt a)) (S (S (S (S f)))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim1_E PIsInt (VInt a) (VInt a) rho f (prim_total_PIsInt_sym a rho)).
+  reflexivity.
+Qed.
 
 (* G1: the hypothesis is about the closed instance of the argument (convention
    above).  `prim_total_PIsInt_fail` is stated for an arbitrary value term, so
    it applies to the closed argument without inspecting how it was closed. *)
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (0.9 s); now a chain instance of the symbolic-fuel companions above,
+   ms-class. *)
 Lemma RewSound_IsInt2 : forall (v : Val) (rho : env) (f : nat),
   is_int_val (closeV 0 rho v) = false ->
   denE rho (prim_app PIsInt [Ret v]) (S (S (S (S f))))
     ≈ denE rho Fail (S (S (S (S f)))).
 Proof.
-  intros v rho f H. t1_fold.
-  rewrite (prim_total_PIsInt_fail (closeV 0 rho v) H). kernel_cbn. reflexivity.
+intros v rho f H. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim1_Fail_E PIsInt v rho f (prim_total_PIsInt_fail (closeV 0 rho v) H)).
+  reflexivity.
 Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (0.4 s measured in the 2026-12-19 baseline run; 25.3 s re-measured in the candidate run once the heap pressure above it was removed); now a chain instance of the symbolic-fuel companions above,
+   ms-class. *)
 Lemma RewSound_Cons : forall (v0 : Val) (vs : list Val) (rho : env) (f : nat),
   denE rho (prim_app PCons [Ret v0; Ret (VTup vs)]) (S (S (S (S (S f)))))
     ≈ denE rho (Ret (VTup (v0 :: vs))) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+intros. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_E PCons v0 (VTup vs) (VTup (v0 :: vs)) rho f (prim_total_PCons_sym v0 vs rho)).
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (49.4 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_DotDot : forall (a b : Z) (rho : env) (f : nat),
   denE rho (prim_app PDotDot [Ret (VInt a); Ret (VInt b)]) (S (S (S (S (S f)))))
     ≈ denE rho (Ret (VTup (map VInt (seq_z a b)))) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; rewrite closeV_map_VInt; kernel_cbn; reflexivity. Qed.
+Proof.
+  intros. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_E PDotDot (VInt a) (VInt b) (VTup (map VInt (seq_z a b))) rho f (prim_total_PDotDot_sym a b rho)).
+  reflexivity.
+Qed.
 
 (* PrimSchema rows, at the arities the kernel prim_total table actually uses
    (1 and 2).  The hypothesis is the closed instance (G1); the general
    variable-length form is deferred - see the header list. *)
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (1.3 s); now a chain instance of the symbolic-fuel companions above,
+   ms-class. *)
 Lemma RewSound_Prim1 : forall (p : Prim) (v0 v : Val) (rho : env) (f : nat),
   prim_total p [closeV 0 rho v0] = PRes (closeV 0 rho v) ->
   denE rho (prim_app p [Ret v0]) (S (S (S (S f))))
     ≈ denE rho (Ret v) (S (S (S (S f)))).
 Proof.
-  intros p v0 v rho f Hprim. t1_fold.
-  rewrite Hprim. kernel_cbn. reflexivity.
+intros p v0 v rho f Hprim. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim1_E p v0 v rho f Hprim).
+  reflexivity.
 Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (17.2 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_Prim2 : forall (p : Prim) (v1 v2 v : Val) (rho : env) (f : nat),
   prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PRes (closeV 0 rho v) ->
   denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
     ≈ denE rho (Ret v) (S (S (S (S (S f))))).
 Proof.
-  intros p v1 v2 v rho f Hprim. t1_fold.
-  rewrite Hprim. kernel_cbn. reflexivity.
+  intros p v1 v2 v rho f Hprim. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_E p v1 v2 v rho f Hprim).
+  reflexivity.
 Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (8.4 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_PrimFail1 : forall (p : Prim) (v0 : Val) (rho : env) (f : nat),
   prim_total p [closeV 0 rho v0] = PFail ->
   denE rho (prim_app p [Ret v0]) (S (S (S (S f))))
     ≈ denE rho Fail (S (S (S (S f)))).
 Proof.
-  intros p v0 rho f Hprim. t1_fold.
-  rewrite Hprim. kernel_cbn. reflexivity.
+  intros p v0 rho f Hprim. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim1_Fail_E p v0 rho f Hprim).
+  reflexivity.
 Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_fold peel
+   (24.6 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_PrimFail2 : forall (p : Prim) (v1 v2 : Val) (rho : env) (f : nat),
   prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PFail ->
   denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
     ≈ denE rho Fail (S (S (S (S (S f))))).
 Proof.
-  intros p v1 v2 rho f Hprim. t1_fold.
-  rewrite Hprim. kernel_cbn. reflexivity.
+  intros p v1 v2 rho f Hprim. apply equ_wbisim_subrelation.
+  rewrite (Denote_Prim2_Fail_E p v1 v2 rho f Hprim).
+  reflexivity.
 Qed.
 
 (* ---------- Fig. 11 / Fig. 12 : structural rows ---------- *)
@@ -503,41 +754,105 @@ Lemma RewSound_IterFail : forall (ic : IterComb) (rho : env) (e : Expr) (f : nat
   denE rho (Iter ic (Block nil Fail) e) (S (S (S f))) ≈ denE rho e (S (S f)).
 Proof. intros. t1_norm; reflexivity. Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (0.4 s baseline; 11.1 s re-measured in the candidate run); now a chain instance of the symbolic-fuel companions above,
+   ms-class. *)
 Lemma RewSound_IterFail_Seq : forall (ic : IterComb) (rho : env) (c2 e : Expr) (f : nat),
   denE rho (Iter ic (Block nil (Seq Fail c2)) e) (S (S (S (S f)))) ≈ denE rho e (S (S (S f))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+intros ic rho c2 e f. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite Denote_Seq_E.
+  rewrite Denote_Fail_E. rewrite bind_sret_l. cbn [sret].
+  rewrite bind_sret_l. cbn [sret].
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (10.6 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IterFail_Eq : forall (ic : IterComb) (rho : env) (v : Val) (e : Expr) (f : nat),
   denE rho (Iter ic (Block nil (Unify (Ret v) Fail)) e) (S (S (S (S f)))) ≈ denE rho e (S (S (S f))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros ic rho v e f. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite Denote_Unify_E.
+  rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Fail_E. rewrite bind_sret_l. cbn [sret].
+  rewrite bind_sret_l. cbn [sret].
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (14.0 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IterAll : forall (rho : env) (v w : Val) (f : nat),
   denE rho (Iter IAll (Block nil (Ret v)) (Ret w)) (S (S (S (S f))))
     ≈ denE rho (prim_app PCons [Block nil (Ret v); Ret w]) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros rho v w f. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_IterStep_IAll_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  change (prim_app PCons [Block nil (Ret v); Ret w]) with (App (Ret (VPrim PCons)) (TupE [Block nil (Ret v); Ret w])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite Denote_Block_nil_E.
+  rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_cons_S. rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (54.1 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IterAll_Glob : forall (rho : env) (v : Val) (g : ident) (f : nat),
   denE rho (Iter IAll (Block nil (Ret v)) (Glob g)) (S (S (S (S f))))
     ≈ denE rho (prim_app PCons [Block nil (Ret v); Glob g]) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros rho v g f. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_IterStep_IAll_E. rewrite Denote_Glob_E. rewrite bind_sret_l. cbn [sret].
+  change (prim_app PCons [Block nil (Ret v); Glob g]) with (App (Ret (VPrim PCons)) (TupE [Block nil (Ret v); Glob g])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite Denote_Block_nil_E.
+  rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_cons_S. rewrite Denote_Glob_E. rewrite bind_sret_l. cbn [sret].
+  rewrite bind_sret_l. cbn [sret].
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a t1_norm peel
+   (53.8 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IterAll_Delay : forall (rho : env) (e1 : Expr) (w : Val) (f : nat),
   denE rho (Iter IAll (Block nil (Ret (VDelay e1))) (Ret w)) (S (S (S (S f))))
     ≈ denE rho (prim_app PCons [Block nil (Ret (VDelay e1)); Ret w]) (S (S (S (S (S f))))).
-Proof. intros. t1_norm; reflexivity. Qed.
+Proof.
+  intros rho e1 w f. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_IterStep_IAll_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  change (prim_app PCons [Block nil (Ret (VDelay e1)); Ret w]) with (App (Ret (VPrim PCons)) (TupE [Block nil (Ret (VDelay e1)); Ret w])).
+  rewrite Denote_App_E. rewrite denE_ret_S. rewrite bind_sret_l. cbn [closeV].
+  rewrite Denote_TupE_E. rewrite Denote_Tup_cons_S. rewrite Denote_Block_nil_E.
+  rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_cons_S. rewrite denE_ret_S. rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_Tup_nil_S. cbn [apply_c rev app].
+  rewrite bind_sret_l. cbn [sret].
+  reflexivity.
+Qed.
 
+(* amended proof 2026-12-19 (decision 31; statement unchanged): was a kernel_cbn peel loop
+   (53.8 s); now a chain over the symbolic-fuel step lemmas below, ms-class. *)
 Lemma RewSound_IterIf : forall (rho : env) (v : Val) (e2 : Expr) (f : nat),
   is_lit_val v = true ->
   denE rho (Iter IIf (Block nil (Ret (VDelay (Ret v)))) e2) (S (S (S f)))
     ≈ denE rho (Block nil (Block nil (Ret v))) (S (S (S f))).
 Proof.
-  intros rho v e2 f H.
-  apply equ_wbisim_subrelation. kernel_cbn.
-  repeat (first [ rewrite bind_sret_l | progress kernel_cbn ]).
-  (* iter_step read `closeE 0 rho (Ret v)` = Ret (closeV 0 rho v): the literal
-     close lemma applies to the read value, then once more to the re-close of
-     the value the contractum's Ret arm produces. *)
+  intros rho v e2 f H. apply equ_wbisim_subrelation.
+  rewrite Denote_Iter_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite bind_sret_l. cbn [sret].
+  rewrite Denote_IterStep_IIf_E. cbn [closeV closeE]. rewrite denE_ret_S.
   rewrite (closeV_lit rho v H). rewrite (closeV_lit rho v H).
+  rewrite Denote_Block_nil_E. rewrite Denote_Block_nil_E. rewrite denE_ret_S.
+  rewrite (closeV_lit rho v H).
   reflexivity.
 Qed.
 
@@ -662,30 +977,10 @@ Lemma denE_ret_closeE : forall (v : Val) (f : nat),
   denE nil (Ret v) (S f) ≅ sret (SOk (closeV 0 nil v)).
 Proof. intros. rewrite denE_ret_S. reflexivity. Qed.
 
-(* Equ companion of the Fig. 10 Prim2 row: the landed `RewSound_Prim2` peel
-   verbatim (foldprim variant), stated at `≅` so the chains above the ≈
-   transport rewrite with it. *)
-Lemma Denote_Prim2_E : forall (p : Prim) (v1 v2 v : Val) (rho : env) (f : nat),
-  prim_total p [closeV 0 rho v1; closeV 0 rho v2] = PRes (closeV 0 rho v) ->
-  denE rho (prim_app p [Ret v1; Ret v2]) (S (S (S (S (S f)))))
-    ≅ denE rho (Ret v) (S (S (S (S (S f))))).
-Proof.
-  intros p v1 v2 v rho f Hprim.
-  kernel_cbn_foldprim;
-  repeat (first [ rewrite bind_sret_l | progress kernel_cbn_foldprim ]).
-  rewrite Hprim. kernel_cbn. reflexivity.
-Qed.
-
-(* Symbolic-fuel step lemma for Seq (the Denote_Choice pattern). *)
-Lemma Denote_Seq_E : forall (e1 e2 : Expr) (rho : env) (f : nat),
-  denE rho (Seq e1 e2) (S f)
-  ≅ denE rho e1 f >>= fun r1 =>
-      match r1 with
-      | SOk _ => denE rho e2 f
-      | SFail => sret SFail
-      | SStuck => sret SStuck
-      end.
-Proof. intros. kernel_cbn. reflexivity. Qed.
+(* Relocated 2026-12-19 (decision 31): `Denote_Prim2_E` (the equ companion of
+   the Fig. 10 `RewSound_Prim2` row) and `Denote_Seq_E` moved up into the
+   chain machinery section - the Fig. 10-12 rows above the fast block now
+   rewrite with them. *)
 
 (* amended proof 2026-12-19 (decision 30; statement unchanged): was a 16 s
    `t1_eq` peel (decision 29(d)); now a row instance, ms-class. *)
@@ -856,3 +1151,8 @@ Print Assumptions Bridge_Seq6.
 Print Assumptions Denote_Prim2_E.
 Print Assumptions Denote_Seq_E.
 Print Assumptions Bridge_Spine7.
+Print Assumptions RewSound_IterAll_Glob.
+Print Assumptions RewSound_IterIf.
+Print Assumptions RewSound_DotDot.
+Print Assumptions RewSound_Cons.
+Print Assumptions Denote_Prim1_E.

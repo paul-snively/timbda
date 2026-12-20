@@ -1203,6 +1203,35 @@ and re-proving the two over-budget peels, banks these:
   `[Ret (VInt 8)]`) prints the corpus baseline axiom alone, like the p538
   bridges.
 
+Increment 8 (2026-12-19, probe docs/probes/p541/, PLAN decision 31) - the row
+stack rides the same chain architecture; measured facts:
+
+- The user ruling "556 s -> 405 s isn't useful ... a few seconds at most" is
+  met: `Denotation.v` single-file `-time` compile 397.8 s -> 7.32 s against
+  the same installed kernel.  The 398 s was quantified per-lemma first: the
+  eighteen amended rows = 377 s of it; the bridges/helpers were already ms.
+- Rows-as-instances: a generic equ companion (`Denote_Prim1_E`,
+  `Denote_Prim2_E` (re-proved by the canonical 2-leg chain),
+  `Denote_Prim1/Prim2_Fail_E`) at symbolic rho + symbolic fuel + a ms
+  `cbn [prim_total closeV]` table reflection turns each concrete Fig. 10 row
+  into a one-rewrite instance.  Iter rows ride `Denote_Iter_E` +
+  `Denote_IterStep_IAll_E/IIf_E` + `Block_nil_E`/`Glob_E`/`Fail_E` pins and
+  the same peel-rewrite interleave; the RHS prim-arm leg peels with
+  definitional `denE_tup` equations (`Denote_Tup_nil_S/Denote_Tup_cons_S`).
+- Hidden costs revealed when the Qed-monster heap pressure was removed:
+  `RewSound_Cons` re-measured 25.3 s (0.4 s in the baseline table) and
+  `RewSound_IterFail_Seq` 11.1 s (0.4 s) - both then amended to ms;
+  `Bridge_Spine7` fell 8.3 s -> 4.0 s untouched.  Lesson: per-lemma timings
+  measured inside a slow file are not stable facts.
+- Snags pinned by the probe: at fuel 0 everything is `sret SStuck`, so
+  `Fail` pins state `S f`; `cbn` needs `app` in its delta list to reduce
+  `rev`'s output to a literal list; after `cbn [apply_c]` unfolds, the
+  App-e2 bind still needs one final `bind_sret_l + cbn [sret]` peel;
+  `denE_tup_nil_S`/`denE_tup_cons_S` names collided with `RealizeCorners.v`
+  locals (renamed).  A uniform `cbv` ladder over the row stack diverges
+  (iter/DotDot rows stick on stuck-lane lanes) - per-row chains, not a
+  blanket tactic (decision 31(d)).
+
 ## 10. Dialect encoding decisions (DEV-6, DEV-16, DEV-18, DEV-20; written 2026-11-21)
 
 DEV-1..5 are kernel-side records: deviations from, or readings of, the paper

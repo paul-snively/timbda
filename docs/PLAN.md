@@ -1823,6 +1823,57 @@ Distinct trusted roots by design; do not make one graph build the other's artifa
         (29(e)); the mid-loop iter fuel wall (28/29); the fuel-6 divergence
         pin (29(d)).
 
+31. (2026-12-19) **The row stack is re-proved as chains: `Denotation.v`
+    single-file compile 398 s -> 7.3 s (measured, `rocq c -time`); decision
+    30(d)'s budget rule is now satisfied file-wide.**
+    (a) Eighteen landed proofs amended (statements byte-identical, dated
+        amendment comments in `coq/Denotation.v`): the iter trio
+        `RewSound_IterAll_Glob/Delay/IterIf` (54.1/53.8/53.8 s),
+        `RewSound_DotDot` (49.4), `RewSound_PrimFail2` (24.6),
+        `RewSound_Gt1/Gt2` (24.2 each), `RewSound_Prim2` (17.2),
+        `RewSound_Add` (17.0), `Denote_Prim2_E` (16.8), `RewSound_IterAll`
+        (14.0), `RewSound_IterFail_Eq` (10.6), `RewSound_IsInt1` (8.8),
+        `RewSound_PrimFail1` (8.4), plus `RewSound_Cons`,
+        `RewSound_IterFail_Seq`, `RewSound_Prim1`, `RewSound_IsInt2` - the
+        last four measured 0.4-1.3 s in the 398 s baseline run but 25.3 s
+        (`Cons`) / 11.1 s (`IterFail_Seq`) re-measured in the intermediate
+        candidate once the heap pressure above them was removed: hidden-cost
+        rows, honest record in docs/probes/p541/.  All eighteen land ms-class
+        (max 0.4 s).
+    (b) Machinery (probe docs/probes/p541/, all sub-ms): symbolic-fuel step
+        lemmas `Denote_App_E/TupE_E/Iter_E/Unify_E/Block_nil_E/Glob_E/
+        Fail_E/IterStep_IAll_E/IterStep_IIf_E` plus definitional denE_tup
+        equations `Denote_Tup_nil_S/Denote_Tup_cons_S`; four generic equ
+        companions (`Denote_Prim1_E`, `Denote_Prim2_E` re-proved by the
+        canonical 2-leg chain, `Denote_Prim1_Fail_E`, `Denote_Prim2_Fail_E`);
+        symbolic prim-table reflections (`prim_total_PAdd_sym`,
+        `prim_total_PGt_true/false_sym`, `prim_total_PIsInt_sym`,
+        `prim_total_PDotDot_sym`, `prim_total_PCons_sym`).  Rows become
+        one-rewrite instances; iter rows ride Iter/IterStep pins + peels.
+        `Denote_Prim2_E` and `Denote_Seq_E` move earlier in the file (proofs
+        needed by rows above the old fast block); statements untouched.
+    (c) Measurements (all 2026-12-19, kernel
+        `/nix/store/d0g1l4qnwmqbpx5gsaqvyf3gjs0sz1ab-timbda-kernel-0.1.0`):
+        baseline per-lemma `-time` breakdown 397.8 s total, the eighteen
+        amended rows = 377 s of it; p541 chain probe (13 rows + companions)
+        rc=0 in 0.89 s; candidate `Denotation.v` 46 s mid-candidate -> 7.32 s
+        final (`-time`), wall 8-9 s; nothing above ~1.2 s remains except
+        `Bridge_Spine7` at 3.98 s (in budget; it fell from 8.3 s on its own).
+        Audits: single baseline axiom (`eq_rect_eq`) for the amended rows,
+        printed in Denotation.v and KernelTest.v.
+    (d) Measured snags (probe record): `denE rho Fail 0 ≅ sret SStuck` (the
+        fuel arm), so `Denote_Fail_E` is stated at `S f`; `cbn` needs `app`
+        in the delta list to reduce `rev`'s result to a literal list; the
+        App-e2 bind needs one final peel after `cbn [apply_c]` unfolds;
+        helpers `denE_tup_nil_S`/`denE_tup_cons_S` collided with local names
+        in `RealizeCorners.v` and were renamed `Denote_Tup_*`.  Dead ends
+        (p540, honest): a uniform `cbv` ladder over all rows diverges/hangs
+        (Add-row whnf closes at 0 s but iter/DotDot rows stick on
+        stuck-lane/stuck-list lanes); per-row chain surgery is required.
+    (e) Unchanged: decisions 28-30's open items (general adequacy, mid-loop
+        iter wall, fuel-6 divergence pin, Q-001/Q-002 owed to the Verse
+        team).
+
 ## 9. Known reference anchors
 
 - Verse papers: simon.peytonjones.org/oplss-26/ ; OPLSS authoritative lecture PDFs at
